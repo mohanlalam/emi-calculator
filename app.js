@@ -10,26 +10,47 @@ const CURRENCIES = {
 let currentCurrency = CURRENCIES[localStorage.getItem('emi_currency')] || CURRENCIES.INR;
 
 function fmt(n) {
-  if (isNaN(n) || n === null || n === undefined) return currentCurrency.symbol + '0';
+  if (isNaN(n) || n === null || n === undefined) return (currentCurrency.symbol === 'AED' ? 'AED ' : currentCurrency.symbol) + '0';
   const prefix = currentCurrency.symbol === 'AED' ? 'AED ' : currentCurrency.symbol;
-  if (n > 0 && n < 1) return prefix + n.toFixed(2);
-  return prefix + Math.round(n).toLocaleString(currentCurrency.locale);
+  const sign = n < 0 ? '-' : '';
+  const abs = Math.abs(n);
+  if (abs > 0 && abs < 1) return sign + prefix + abs.toFixed(2);
+  return sign + prefix + Math.round(abs).toLocaleString(currentCurrency.locale);
 }
 
 function fmtC(n) {
-  if (isNaN(n) || n === null || n === undefined) return currentCurrency.symbol + '0';
+  if (isNaN(n) || n === null || n === undefined) return (currentCurrency.symbol === 'AED' ? 'AED ' : currentCurrency.symbol) + '0';
   const sym = currentCurrency.symbol === 'AED' ? 'AED ' : currentCurrency.symbol;
+  const sign = n < 0 ? '-' : '';
+  const abs = Math.abs(n);
   if (currentCurrency.system === 'lakhs') {
-    if (n >= 1e7) return sym + (n/1e7).toFixed(2) + ' Cr';
-    if (n >= 1e5) return sym + (n/1e5).toFixed(2) + ' L';
-    if (n >= 1000) return sym + (n/1000).toFixed(1) + ' K';
+    if (abs >= 1e7) return sign + sym + (abs/1e7).toFixed(2) + ' Cr';
+    if (abs >= 1e5) return sign + sym + (abs/1e5).toFixed(2) + ' L';
+    if (abs >= 1000) return sign + sym + (abs/1000).toFixed(1) + ' K';
     return fmt(n);
   } else {
-    if (n >= 1e9) return sym + (n/1e9).toFixed(2) + ' B';
-    if (n >= 1e6) return sym + (n/1e6).toFixed(2) + ' M';
-    if (n >= 1e3) return sym + (n/1e3).toFixed(1) + ' K';
+    if (abs >= 1e9) return sign + sym + (abs/1e9).toFixed(2) + ' B';
+    if (abs >= 1e6) return sign + sym + (abs/1e6).toFixed(2) + ' M';
+    if (abs >= 1e3) return sign + sym + (abs/1e3).toFixed(1) + ' K';
     return fmt(n);
   }
+}
+
+function fmtShort(n) {
+  if (isNaN(n) || n === null || n === undefined) return '0';
+  const abs = Math.abs(n);
+  const sym = currentCurrency.symbol === 'AED' ? 'AED ' : currentCurrency.symbol;
+  const sign = n < 0 ? '-' : '';
+  if (currentCurrency.system === 'lakhs') {
+    if (abs >= 1e7) return sign + sym + (abs / 1e7).toFixed(abs % 1e7 === 0 ? 0 : 1).replace(/\.0$/, '') + 'Cr';
+    if (abs >= 1e5) return sign + sym + (abs / 1e5).toFixed(abs % 1e5 === 0 ? 0 : 1).replace(/\.0$/, '') + 'L';
+    if (abs >= 1e3) return sign + sym + (abs / 1e3).toFixed(abs % 1e3 === 0 ? 0 : 1).replace(/\.0$/, '') + 'K';
+    return sign + sym + Math.round(abs);
+  }
+  if (abs >= 1e9) return sign + sym + (abs / 1e9).toFixed(1).replace(/\.0$/, '') + 'B';
+  if (abs >= 1e6) return sign + sym + (abs / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+  if (abs >= 1e3) return sign + sym + (abs / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
+  return sign + sym + Math.round(abs);
 }
 
 // ─── NUMBER TO WORDS CONVERTER (Indian & International) ───
@@ -175,7 +196,8 @@ function setCurrency(code) {
   calculateLumpsum();
   calcAvg();
   updateAllAmountInWords();
-  initAllSliders();
+  updateAllSliderFills();
+  if (typeof updateTaxBenefits === 'function') updateTaxBenefits();
 
   const menu = document.getElementById('currency-menu');
   if (menu) menu.classList.remove('show');
@@ -211,6 +233,34 @@ function updateCurrencyUI() {
       return;
     }
     pfx.textContent = currentCurrency.symbol;
+  });
+
+  // Update currency-based preset chips and milestone labels
+  const amountActions = new Set(['set-loan-amount', 'set-sip-monthly', 'set-bt-principal', 'set-tu-orig-principal', 'set-tu-amt']);
+  document.querySelectorAll('.preset-chip[data-action], .sl-milestone-btn[data-action]').forEach(btn => {
+    if (amountActions.has(btn.dataset.action)) {
+      const v = parseFloat(btn.dataset.val);
+      if (!isNaN(v)) {
+        btn.textContent = btn.classList.contains('sl-milestone-btn')
+          ? fmtShort(v).replace(/^(AED |₹|\$|€|£)/, '')
+          : fmtShort(v);
+      }
+    }
+  });
+
+  // Update slider min/max labels for currency-based range sliders
+  document.querySelectorAll('.sl-wrap').forEach(wrap => {
+    const sl = wrap.querySelector('input[type=range]');
+    const field = wrap.closest('.field');
+    const pfx = field && field.querySelector('.inp-pfx');
+    const lbl = wrap.querySelector('.sl-lbl');
+    if (sl && pfx && pfx.style.display !== 'none' && lbl) {
+      const spans = lbl.querySelectorAll('span');
+      if (spans.length === 2) {
+        spans[0].textContent = fmtShort(parseFloat(sl.min) || 0);
+        spans[1].textContent = fmtShort(parseFloat(sl.max) || 0);
+      }
+    }
   });
 }
 
@@ -257,13 +307,14 @@ function updateSliderFill(sl) {
 }
 
 function formatSliderVal(sl, val) {
-  const wrap = sl.closest('.field, div');
-  const pfx = wrap && wrap.querySelector('.inp-pfx');
+  const slWrap = sl.closest('.sl-wrap');
+  const container = slWrap ? slWrap.parentElement : sl.closest('.field');
+  const pfx = container && container.querySelector('.inp-pfx');
   if (pfx && pfx.style.display !== 'none') {
     return fmtC(val);
   }
   // % sliders
-  const sfx = wrap && wrap.querySelector('.inp-sfx');
+  const sfx = container && container.querySelector('.inp-sfx');
   if (sfx) {
     const unit = sfx.textContent.trim();
     return val + (unit === '%' ? '%' : ' ' + unit);
@@ -271,10 +322,17 @@ function formatSliderVal(sl, val) {
   return val;
 }
 
-function initAllSliders() {
-  document.querySelectorAll('input[type=range]').forEach(sl => {
-    updateSliderFill(sl);
+let _slidersInitialized = false;
+function updateAllSliderFills() {
+  document.querySelectorAll('input[type=range]').forEach(sl => updateSliderFill(sl));
+}
 
+function initAllSliders() {
+  updateAllSliderFills();
+  if (_slidersInitialized) return;
+  _slidersInitialized = true;
+
+  document.querySelectorAll('input[type=range]').forEach(sl => {
     const setDragState = (dragging) => {
       const wrap = sl.closest('.sl-wrap');
       if (wrap) {
@@ -308,6 +366,30 @@ function initAllSliders() {
   window.addEventListener('mouseup', clearAllDragging);
   window.addEventListener('touchend', clearAllDragging);
   window.addEventListener('touchcancel', clearAllDragging);
+}
+
+function syncActivePresetChips() {
+  const mappings = [
+    { action: 'set-loan-amount', inputId: 'ep-i' },
+    { action: 'set-loan-rate', inputId: 'er-i' },
+    { action: 'set-loan-tenure', inputId: 'eyr-i', extraCheck: () => (parseFloat(document.getElementById('emo-i')?.value) || 0) === 0 },
+    { action: 'set-sip-monthly', inputId: 'sa-i' },
+    { action: 'set-sip-rate', inputId: 'sr-i' },
+    { action: 'set-sip-tenure', inputId: 'st-i' },
+    { action: 'set-bt-principal', inputId: 'bt-p-i' },
+    { action: 'set-tu-orig-principal', inputId: 'tu-p-i' },
+    { action: 'set-tu-amt', inputId: 'tu-amt-i' }
+  ];
+  mappings.forEach(m => {
+    const inp = document.getElementById(m.inputId);
+    if (!inp) return;
+    const cur = parseFloat(inp.value);
+    const extraOk = m.extraCheck ? m.extraCheck() : true;
+    document.querySelectorAll(`.preset-chip[data-action="${m.action}"]`).forEach(btn => {
+      const val = parseFloat(btn.dataset.val);
+      btn.classList.toggle('active', extraOk && !isNaN(cur) && Math.abs(cur - val) < 1e-6);
+    });
+  });
 }
 
 // Sync input & sliders with validation and bounds clamping
@@ -377,17 +459,26 @@ function updateDonut(id1, id2, v1, v2) {
 }
 
 // Toast helper
+let _toastTimer = null;
 function showToast(msg) {
   const t = document.getElementById('toast');
+  if (!t) return;
   t.textContent = msg;
   t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2200);
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
 // ─── 1. HAPTIC FEEDBACK ENGINE ───
 let _lastHapticTime = 0;
+let _hasUserInteracted = false;
+['pointerdown', 'keydown', 'touchstart'].forEach(evt => {
+  window.addEventListener(evt, () => { _hasUserInteracted = true; }, { once: true, passive: true });
+});
+
 function triggerHaptic(type = 'light') {
   if (!('vibrate' in navigator)) return;
+  if (!_hasUserInteracted || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return;
   const now = performance.now();
   if (type === 'light' && now - _lastHapticTime < 50) return; // throttle slider ticks
   _lastHapticTime = now;
@@ -450,7 +541,7 @@ function updateFloatingPill(emiVal) {
 
 function scrollToEmiResults() {
   triggerHaptic('medium');
-  const resCard = document.querySelector('#tab-emi .card:nth-of-type(2)');
+  const resCard = document.getElementById('emi-results-card') || document.querySelector('#tab-emi .page-body .card:nth-of-type(2)');
   if (resCard) {
     resCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
@@ -471,7 +562,7 @@ function initFloatingPill() {
           ticking = false;
           return;
         }
-        const resCard = emiPanel.querySelector('.card:nth-of-type(2)');
+        const resCard = document.getElementById('emi-results-card') || emiPanel.querySelector('.page-body .card:nth-of-type(2)');
         if (!resCard) {
           pill.classList.remove('visible');
           ticking = false;
@@ -567,17 +658,22 @@ function updateWhatIfScenarios(P, rate, nMonths, baselineEmi, baselineTotalInt) 
   }
 
   // 1. Scenario Rate Drop (-0.50% p.a.)
-  const rateDrop = Math.max(1, rate - 0.5);
+  const rateDrop = Math.max(0.5, rate - 0.5);
   const simRate = calcSim(P, rateDrop, nMonths);
   const savedRateInt = Math.max(0, baselineTotalInt - simRate.totInt);
 
-  // 2. Scenario Shorter Tenure (-5 years or -2 years if small)
-  const tenureCutMonths = nMonths > 120 ? 60 : (nMonths > 48 ? 24 : 12);
-  const shorterMonths = Math.max(12, nMonths - tenureCutMonths);
+  // 2. Scenario Shorter Tenure (-5 years or -2 years or -6 months if small)
+  const tenureCutMonths = nMonths > 120 ? 60 : (nMonths > 48 ? 24 : (nMonths > 18 ? 12 : Math.floor(nMonths / 2)));
+  const shorterMonths = Math.max(6, nMonths - tenureCutMonths);
+  const actualCutMonths = Math.max(0, nMonths - shorterMonths);
   const simTenure = calcSim(P, rate, shorterMonths);
   const savedTenureInt = Math.max(0, baselineTotalInt - simTenure.totInt);
+  const cutLabel = actualCutMonths >= 12 ? `-${Math.round(actualCutMonths / 12)} Yrs` : `-${actualCutMonths} Mos`;
+  const newTenureLabel = shorterMonths >= 12
+    ? `${Math.floor(shorterMonths / 12)}Y${shorterMonths % 12 ? ' ' + (shorterMonths % 12) + 'M' : ''}`
+    : `${shorterMonths}M`;
 
-  // 3. Scenario Extra Prepayment (+₹5,000 / month)
+  // 3. Scenario Extra Prepayment (+5,000 / month)
   const extraPmt = 5000;
   let simBal = P;
   let prepayMonths = 0;
@@ -622,18 +718,18 @@ function updateWhatIfScenarios(P, rate, nMonths, baselineEmi, baselineTotalInt) 
     </div>
 
     <div class="whatif-col">
-      <div class="whatif-tag">Cut Tenure (-${Math.round(tenureCutMonths/12)} Yrs)</div>
+      <div class="whatif-tag">Cut Tenure (${cutLabel})</div>
       <div class="whatif-emi">${fmt(simTenure.emi)}</div>
       <div class="whatif-emi-lbl">+${fmt(simTenure.emi - baselineEmi)}/mo higher</div>
       <div class="whatif-meta">
-        <div class="whatif-meta-row"><span>New Tenure:</span><b>${Math.floor(shorterMonths/12)}Y</b></div>
+        <div class="whatif-meta-row"><span>New Tenure:</span><b>${newTenureLabel}</b></div>
         <div class="whatif-meta-row"><span>Total Interest:</span><b>${fmtC(simTenure.totInt)}</b></div>
       </div>
       <div class="whatif-savings-chip">🔥 Saves ${fmtC(savedTenureInt)} Interest</div>
     </div>
 
     <div class="whatif-col highlight">
-      <div class="whatif-tag">+₹5,000 / Month</div>
+      <div class="whatif-tag">+${fmt(extraPmt)} / Month</div>
       <div class="whatif-emi">${fmt(baselineEmi + extraPmt)}</div>
       <div class="whatif-emi-lbl">Total Monthly Outflow</div>
       <div class="whatif-meta">
@@ -648,9 +744,23 @@ function updateWhatIfScenarios(P, rate, nMonths, baselineEmi, baselineTotalInt) 
 // ─── 7. AMORTIZATION CANVAS CHART VISUALIZER & SCRUBBER ───
 window._lastYearlyAmortData = null;
 
+function drawRoundedTopRect(ctx, x, y, w, h, r) {
+  if (h <= 0 || w <= 0) return;
+  const rad = Math.min(r, w / 2, h);
+  ctx.beginPath();
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+  ctx.fill();
+}
+
 function drawAmortizationChart(yearlyData, activeIndex = null) {
   const canvas = document.getElementById('amort-chart');
-  if (!canvas || !yearlyData || yearlyData.length === 0) return;
+  if (!canvas) return;
   const ctx = canvas.getContext('2d');
 
   const dpr = window.devicePixelRatio || 1;
@@ -662,6 +772,7 @@ function drawAmortizationChart(yearlyData, activeIndex = null) {
   ctx.scale(dpr, dpr);
 
   ctx.clearRect(0, 0, width, height);
+  if (!yearlyData || yearlyData.length === 0) return;
 
   const padding = { top: 22, right: 24, bottom: 28, left: 54 };
   const chartW = width - padding.left - padding.right;
@@ -697,8 +808,7 @@ function drawAmortizationChart(yearlyData, activeIndex = null) {
     ctx.stroke();
 
     const val = maxBarSum * (1 - i / 3);
-    const label = val >= 1e7 ? (val / 1e7).toFixed(1) + 'Cr' : val >= 1e5 ? (val / 1e5).toFixed(0) + 'L' : (val / 1000).toFixed(0) + 'k';
-    ctx.fillText(sym + label, padding.left - 8, y + 3);
+    ctx.fillText(fmtShort(val), padding.left - 8, y + 3);
   }
 
   // Stacked Bars (Principal + Interest)
@@ -717,18 +827,20 @@ function drawAmortizationChart(yearlyData, activeIndex = null) {
     pGrad.addColorStop(0, '#00e5a0');
     pGrad.addColorStop(1, '#009966');
     ctx.fillStyle = pGrad;
-    ctx.beginPath();
-    ctx.rect(x, yBase - pHeight, barWidth, pHeight);
-    ctx.fill();
+    if (iHeight < 1) {
+      drawRoundedTopRect(ctx, x, yBase - pHeight, barWidth, pHeight, 4);
+    } else {
+      ctx.beginPath();
+      ctx.rect(x, yBase - pHeight, barWidth, pHeight);
+      ctx.fill();
+    }
 
     // Interest (Red)
     const iGrad = ctx.createLinearGradient(0, yBase - pHeight - iHeight, 0, yBase - pHeight);
     iGrad.addColorStop(0, '#ff5f6d');
     iGrad.addColorStop(1, '#d93848');
     ctx.fillStyle = iGrad;
-    ctx.beginPath();
-    ctx.rect(x, yBase - pHeight - iHeight, barWidth, iHeight);
-    ctx.fill();
+    drawRoundedTopRect(ctx, x, yBase - pHeight - iHeight, barWidth, iHeight, 4);
 
     // Year Label
     if (count <= 12 || (i % Math.ceil(count / 10) === 0) || i === count - 1) {
@@ -789,7 +901,7 @@ window._lastSipChartData = null;
 
 function drawSipChart(sipData, activeIndex = null) {
   const canvas = document.getElementById('sip-chart');
-  if (!canvas || !sipData || sipData.length === 0) return;
+  if (!canvas) return;
   const ctx = canvas.getContext('2d');
 
   const dpr = window.devicePixelRatio || 1;
@@ -801,6 +913,7 @@ function drawSipChart(sipData, activeIndex = null) {
   ctx.scale(dpr, dpr);
 
   ctx.clearRect(0, 0, width, height);
+  if (!sipData || sipData.length === 0) return;
 
   const padding = { top: 22, right: 24, bottom: 28, left: 54 };
   const chartW = width - padding.left - padding.right;
@@ -831,8 +944,7 @@ function drawSipChart(sipData, activeIndex = null) {
     ctx.stroke();
 
     const val = maxVal * (1 - i / 3);
-    const label = val >= 1e7 ? (val / 1e7).toFixed(1) + 'Cr' : val >= 1e5 ? (val / 1e5).toFixed(0) + 'L' : (val / 1000).toFixed(0) + 'k';
-    ctx.fillText(sym + label, padding.left - 8, y + 3);
+    ctx.fillText(fmtShort(val), padding.left - 8, y + 3);
   }
 
   const count = sipData.length;
@@ -850,18 +962,20 @@ function drawSipChart(sipData, activeIndex = null) {
     pGrad.addColorStop(0, '#00e5a0');
     pGrad.addColorStop(1, '#009966');
     ctx.fillStyle = pGrad;
-    ctx.beginPath();
-    ctx.rect(x, yBase - invHeight, barWidth, invHeight);
-    ctx.fill();
+    if (gainHeight < 1) {
+      drawRoundedTopRect(ctx, x, yBase - invHeight, barWidth, invHeight, 4);
+    } else {
+      ctx.beginPath();
+      ctx.rect(x, yBase - invHeight, barWidth, invHeight);
+      ctx.fill();
+    }
 
     // Gains (Red/Pink)
     const iGrad = ctx.createLinearGradient(0, yBase - invHeight - gainHeight, 0, yBase - invHeight);
     iGrad.addColorStop(0, '#ff5f6d');
     iGrad.addColorStop(1, '#d93848');
     ctx.fillStyle = iGrad;
-    ctx.beginPath();
-    ctx.rect(x, yBase - invHeight - gainHeight, barWidth, gainHeight);
-    ctx.fill();
+    drawRoundedTopRect(ctx, x, yBase - invHeight - gainHeight, barWidth, gainHeight, 4);
 
     if (count <= 12 || (i % Math.ceil(count / 10) === 0) || i === count - 1) {
       ctx.fillStyle = textColor;
@@ -907,7 +1021,8 @@ function drawSipChart(sipData, activeIndex = null) {
 function attachChartScrubber(canvasId, tooltipId, getData, drawFn, getTooltipHtml) {
   const canvas = document.getElementById(canvasId);
   const tooltip = document.getElementById(tooltipId);
-  if (!canvas || !tooltip) return;
+  if (!canvas || !tooltip || canvas.dataset.scrubberBound === '1') return;
+  canvas.dataset.scrubberBound = '1';
 
   function handleScrub(e) {
     const data = getData();
@@ -918,6 +1033,7 @@ function attachChartScrubber(canvasId, tooltipId, getData, drawFn, getTooltipHtm
     const x = clientX - rect.left;
     const padding = { left: 54, right: 24 };
     const chartW = rect.width - padding.left - padding.right;
+    if (chartW <= 0) return;
     const count = data.length;
     const step = chartW / count;
 
@@ -931,9 +1047,12 @@ function attachChartScrubber(canvasId, tooltipId, getData, drawFn, getTooltipHtm
     drawFn(data, idx);
 
     tooltip.innerHTML = getTooltipHtml(data[idx]);
-    const tipX = padding.left + idx * step + step / 2;
-    tooltip.style.left = `${Math.max(70, Math.min(rect.width - 70, tipX))}px`;
     tooltip.classList.add('visible');
+    const tipX = padding.left + idx * step + step / 2;
+    const halfW = (tooltip.offsetWidth || 140) / 2;
+    const minLeft = halfW + 8;
+    const maxLeft = Math.max(minLeft, rect.width - halfW - 8);
+    tooltip.style.left = `${Math.max(minLeft, Math.min(maxLeft, tipX))}px`;
   }
 
   function handleLeave() {
@@ -1073,15 +1192,18 @@ function shareAsImage(type = 'emi') {
   ctx.font = '800 20px Inter, sans-serif';
   ctx.fillText('⚡ EMI & FINANCE CALCULATOR', 60, 75);
 
+  const loanTitleMap = { home: 'Home Loan EMI Breakdown', car: 'Car Loan EMI Breakdown', personal: 'Personal Loan EMI Breakdown' };
+  const emiCardTitle = loanTitleMap[typeof currentLoanType !== 'undefined' ? currentLoanType : 'home'] || 'Loan EMI Breakdown';
+
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 38px Inter, sans-serif';
-  ctx.fillText(isEmi ? 'Home Loan EMI Breakdown' : 'SIP Wealth Growth Report', 60, 125);
+  ctx.fillText(isEmi ? emiCardTitle : 'SIP Wealth Growth Report', 60, 125);
 
   if (isEmi) {
-    const emi = document.getElementById('e-emi')?.textContent || '₹0';
-    const p = document.getElementById('e-p')?.textContent || '₹0';
-    const totalInt = document.getElementById('e-int')?.textContent || '₹0';
-    const tot = document.getElementById('e-tot')?.textContent || '₹0';
+    const emi = document.getElementById('e-emi')?.textContent || fmt(0);
+    const p = document.getElementById('e-p')?.textContent || fmt(0);
+    const totalInt = document.getElementById('e-int')?.textContent || fmt(0);
+    const tot = document.getElementById('e-tot')?.textContent || fmt(0);
     const rate = (document.getElementById('er-i')?.value || '8.5') + '%';
     const yrs = (document.getElementById('eyr-i')?.value || '20') + ' Years';
 
@@ -1100,7 +1222,7 @@ function shareAsImage(type = 'emi') {
 
     ctx.fillStyle = '#00e5a0';
     ctx.font = '900 56px Inter, sans-serif';
-    ctx.fillText(emi, 90, 275);
+    ctx.fillText(emi, 90, 275, 440);
 
     const stats = [
       { label: 'Principal Loan Amount', val: p, color: '#38bdf8' },
@@ -1128,7 +1250,7 @@ function shareAsImage(type = 'emi') {
 
       ctx.fillStyle = s.color;
       ctx.font = '800 22px Inter, sans-serif';
-      ctx.fillText(s.val, x + 18, y + 56);
+      ctx.fillText(s.val, x + 18, y + 56, 214);
     });
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
@@ -1143,13 +1265,16 @@ function shareAsImage(type = 'emi') {
     ctx.fillStyle = '#8b9cc4';
     ctx.font = '500 15px Inter, sans-serif';
     ctx.fillText('• Recommended Net Monthly Income: ' + (document.getElementById('afford-rec-salary')?.textContent || '—'), 90, 445);
-    ctx.fillText('• First Year Est. Tax Deductions: ' + (document.getElementById('tax-total-savings')?.textContent || '—'), 90, 475);
-    ctx.fillText('• Calculated on: ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), 90, 505);
+    const showTaxLine = currentLoanType === 'home' && currentCurrency.code === 'INR';
+    ctx.fillText(showTaxLine
+      ? '• First Year Est. Tax Deductions: ' + (document.getElementById('tax-total-savings')?.textContent || '—')
+      : '• Currency & System: ' + `${currentCurrency.code} (${currentCurrency.name})`, 90, 475);
+    ctx.fillText('• Calculated on: ' + new Date().toLocaleDateString(currentCurrency.locale, { day: 'numeric', month: 'short', year: 'numeric' }), 90, 505);
 
   } else {
-    const sTot = document.getElementById('s-tot')?.textContent || '₹0';
-    const sInv = document.getElementById('s-inv')?.textContent || '₹0';
-    const sRet = document.getElementById('s-ret')?.textContent || '₹0';
+    const sTot = document.getElementById('s-tot')?.textContent || fmt(0);
+    const sInv = document.getElementById('s-inv')?.textContent || fmt(0);
+    const sRet = document.getElementById('s-ret')?.textContent || fmt(0);
     const sMul = document.getElementById('s-mul')?.textContent || '0.00x';
     const sMon = fmt(document.getElementById('sa-i')?.value || 10000);
     const sRate = (document.getElementById('sr-i')?.value || '12') + '% p.a.';
@@ -1169,7 +1294,7 @@ function shareAsImage(type = 'emi') {
 
     ctx.fillStyle = '#00e5a0';
     ctx.font = '900 56px Inter, sans-serif';
-    ctx.fillText(sTot, 90, 275);
+    ctx.fillText(sTot, 90, 275, 440);
 
     const stats = [
       { label: 'Total Invested Amount', val: sInv, color: '#38bdf8' },
@@ -1197,7 +1322,7 @@ function shareAsImage(type = 'emi') {
 
       ctx.fillStyle = s.color;
       ctx.font = '800 22px Inter, sans-serif';
-      ctx.fillText(s.val, x + 18, y + 56);
+      ctx.fillText(s.val, x + 18, y + 56, 214);
     });
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
@@ -1213,7 +1338,7 @@ function shareAsImage(type = 'emi') {
     ctx.font = '500 15px Inter, sans-serif';
     ctx.fillText('• Duration: ' + sTenure + ' of disciplined monthly investing', 90, 445);
     ctx.fillText('• Power of Compounding: Gains represent ' + (document.getElementById('s-gain-pct')?.textContent || '—') + ' of final portfolio', 90, 475);
-    ctx.fillText('• Generated on: ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), 90, 505);
+    ctx.fillText('• Generated on: ' + new Date().toLocaleDateString(currentCurrency.locale, { day: 'numeric', month: 'short', year: 'numeric' }), 90, 505);
   }
 
   ctx.fillStyle = '#4a5780';
@@ -1313,8 +1438,17 @@ function switchTab(tabId) {
     el.classList.toggle('active', el.id === 'tab-' + tabId);
   });
 
-  if (tabId === 'compare-loan') cmpLoan();
-  if (tabId === 'investments') cmp();
+  if (tabId === 'compare-loan') {
+    if (currentLoansSub === 'refinance') calcBalanceTransfer();
+    else if (currentLoansSub === 'topup') calcTopUp();
+    else cmpLoan();
+  }
+  if (tabId === 'investments') {
+    if (currentInvestSub === 'lumpsum') cl();
+    else if (currentInvestSub === 'fd') cf();
+    else if (currentInvestSub === 'rd') cr();
+    else cmp();
+  }
   if (tabId === 'avg') calcAvg();
 
   // Re-sync and position all sliders inside the newly visible panel
@@ -1349,15 +1483,16 @@ let currentInvestSub = 'compare';
 function switchInvestSub(type, el) {
   currentInvestSub = type;
   if (el && el.parentElement) {
-    el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-    el.classList.add('active');
+    el.parentElement.querySelectorAll('.chip').forEach(c => {
+      const isAct = c === el;
+      c.classList.toggle('active', isAct);
+      c.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    });
   } else {
-    document.querySelectorAll('.subnav-pills .chip').forEach(c => {
-      const isMatch = (type === 'compare' && c.textContent.includes('Compare')) ||
-                      (type === 'lumpsum' && c.textContent.includes('Lumpsum')) ||
-                      (type === 'fd' && c.textContent.includes('Fixed Deposit')) ||
-                      (type === 'rd' && c.textContent.includes('Recurring Deposit'));
+    document.querySelectorAll('#tab-investments .subnav-pills .chip').forEach(c => {
+      const isMatch = c.dataset.val === type;
       c.classList.toggle('active', isMatch);
+      c.setAttribute('aria-selected', isMatch ? 'true' : 'false');
     });
   }
   const cmpEl = document.getElementById('invest-sub-compare');
@@ -1388,7 +1523,9 @@ function switchInvestSub(type, el) {
 function toggleAccordion(id) {
   const acc = document.getElementById(id);
   if (acc) {
-    acc.classList.toggle('active');
+    const isAct = acc.classList.toggle('active');
+    const hdr = acc.querySelector('.accordion-header');
+    if (hdr) hdr.setAttribute('aria-expanded', isAct ? 'true' : 'false');
     savePreferences();
   }
 }
@@ -1444,8 +1581,11 @@ function setSipTenure(val) {
 // ─── EMI CALCULATOR WITH PREPAYMENT SIMULATION ───
 let emiMode = 'yr';
 function setEmiMode(m, el) {
-  el.closest('.toggle-pill').querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
-  el.classList.add('active');
+  el.closest('.toggle-pill').querySelectorAll('.pill-btn').forEach(b => {
+    const isAct = b === el;
+    b.classList.toggle('active', isAct);
+    b.setAttribute('aria-selected', isAct ? 'true' : 'false');
+  });
   emiMode = m;
   ce();
   savePreferences();
@@ -1493,14 +1633,14 @@ function calculateEMI() {
   const r = annualRate / 100 / 12;
   const n = yr * 12 + mo;
 
-  const extraMonthly = parseFloat(document.getElementById('prepay-monthly')?.value) || 0;
-  const extraYearly = parseFloat(document.getElementById('prepay-yearly')?.value) || 0;
+  const extraMonthly = Math.max(0, parseFloat(document.getElementById('prepay-monthly')?.value) || 0);
+  const extraYearly = Math.max(0, parseFloat(document.getElementById('prepay-yearly')?.value) || 0);
 
   if (isNaN(P) || P < 100 || isNaN(n) || n <= 0 || isNaN(r) || r < 0) {
-    document.getElementById('e-emi').textContent = '₹0';
-    document.getElementById('e-p').textContent = '₹0';
-    document.getElementById('e-int').textContent = '₹0';
-    document.getElementById('e-tot').textContent = '₹0';
+    document.getElementById('e-emi').textContent = fmt(0);
+    document.getElementById('e-p').textContent = fmt(0);
+    document.getElementById('e-int').textContent = fmt(0);
+    document.getElementById('e-tot').textContent = fmt(0);
     document.getElementById('e-int-pct').textContent = '0%';
     document.getElementById('ei-pct-lbl').textContent = '0%';
     document.getElementById('ep-pct-lbl').textContent = '100%';
@@ -1508,6 +1648,14 @@ function calculateEMI() {
     document.getElementById('e-tbody').innerHTML = '';
     const prepayBox = document.getElementById('prepay-summary');
     if (prepayBox) prepayBox.style.display = 'none';
+    window._lastYearlyAmortData = [];
+    drawAmortizationChart([]);
+    updateFloatingPill(0);
+    updateAffordability(0);
+    const whatifGrid = document.getElementById('whatif-grid');
+    if (whatifGrid) whatifGrid.innerHTML = '<div style="color:var(--text3);font-size:0.84rem;grid-column:1/-1;text-align:center;padding:12px">Enter a valid loan tenure (at least 1 month) to view What-If scenarios.</div>';
+    if (typeof updateTaxBenefits === 'function') updateTaxBenefits();
+    syncActivePresetChips();
     return;
   }
 
@@ -1593,6 +1741,7 @@ function calculateEMI() {
       let pmt = emi + extraMonthly;
       if (chartMonth % 12 === 0) pmt += extraYearly;
       const pp = Math.min(pmt - ip, chartBal);
+      if (pp <= 0) break;
       cyi += ip;
       cyp += pp;
       chartBal -= pp;
@@ -1628,6 +1777,7 @@ function calculateEMI() {
         let pmt = emi + extraMonthly;
         if (currMonth % 12 === 0) pmt += extraYearly;
         const pp = Math.min(pmt - ip, bal);
+        if (pp <= 0) break;
         yi += ip;
         yp += pp;
         yPay += (pp + ip);
@@ -1645,7 +1795,7 @@ function calculateEMI() {
       }
 
       allRowsHtml += `
-        <tr class="year-row" id="yrow-${y}" data-action="toggle-year" data-val="${y}" aria-expanded="false" title="Click to view 12 months details">
+        <tr class="year-row" id="yrow-${y}" data-action="toggle-year" data-val="${y}" role="button" tabindex="0" aria-expanded="false" title="Click to view 12 months details">
           <td><span class="expand-chevron">▶</span> Year ${y} <span style="font-size:0.7rem;color:var(--text3)">(${mInYear} mos)</span></td>
           <td class="tg">${fmt(yp)}</td>
           <td class="tr">${fmt(yi)}</td>
@@ -1665,6 +1815,7 @@ function calculateEMI() {
       let pmt = emi + extraMonthly;
       if (m % 12 === 0) pmt += extraYearly;
       const pp = Math.min(pmt - ip, bal);
+      if (pp <= 0) break;
       bal -= pp;
       const d = new Date(baseDate.getFullYear(), baseDate.getMonth() + m - 1, 1);
       const dStr = d.toLocaleString('default', { month: 'short', year: 'numeric' });
@@ -1678,6 +1829,11 @@ function calculateEMI() {
     }
   }
   tb.innerHTML = allRowsHtml;
+  if (typeof updateTaxBenefits === 'function') updateTaxBenefits();
+  updateAmountInWords('ep-i', 'ep-words');
+  updateAmountInWords('prepay-monthly', 'prepay-mo-words');
+  updateAmountInWords('prepay-yearly', 'prepay-yr-words');
+  syncActivePresetChips();
   savePreferences();
 }
 const ce = calculateEMI;
@@ -1695,14 +1851,16 @@ function calculateSIP() {
   const su = Math.min(Math.max(rawSu, 0), 50) / 100;
 
   if (isNaN(M) || M <= 0 || isNaN(yr) || yr <= 0 || isNaN(r) || r < 0) {
-    document.getElementById('s-tot').textContent = '₹0';
-    document.getElementById('s-inv').textContent = '₹0';
-    document.getElementById('s-ret').textContent = '₹0';
+    document.getElementById('s-tot').textContent = fmt(0);
+    document.getElementById('s-inv').textContent = fmt(0);
+    document.getElementById('s-ret').textContent = fmt(0);
     document.getElementById('s-mul').textContent = '0.00x';
     document.getElementById('s-gain-pct').textContent = '0%';
     updateDonut('si-arc', 'sr-arc', 0, 0);
     const tb = document.getElementById('s-tbody');
     if (tb) tb.innerHTML = '';
+    window._lastSipChartData = [];
+    drawSipChart([]);
     return;
   }
 
@@ -1750,6 +1908,8 @@ function calculateSIP() {
   tb.innerHTML = sipRowsHtml;
   window._lastSipChartData = sipChartData;
   drawSipChart(sipChartData);
+  updateAmountInWords('sa-i', 'sa-words');
+  syncActivePresetChips();
   savePreferences();
 }
 const cs = calculateSIP;
@@ -1774,9 +1934,9 @@ function calculateFD() {
   const t = Math.min(Math.max(rawT, 0.1), 30);
 
   if (isNaN(P) || P <= 0 || isNaN(t) || t <= 0 || isNaN(r) || r < 0) {
-    document.getElementById('f-mat').textContent = '₹0';
-    document.getElementById('f-p').textContent = '₹0';
-    document.getElementById('f-int').textContent = '₹0';
+    document.getElementById('f-mat').textContent = fmt(0);
+    document.getElementById('f-p').textContent = fmt(0);
+    document.getElementById('f-int').textContent = fmt(0);
     document.getElementById('f-yld').textContent = '0.00% p.a.';
     updateDonut('fp-arc', 'fi-arc', 0, 0);
     const intPctEl = document.getElementById('f-int-pct');
@@ -1795,6 +1955,7 @@ function calculateFD() {
   updateDonut('fp-arc', 'fi-arc', P, int);
   const intPctEl = document.getElementById('f-int-pct');
   if (intPctEl) intPctEl.textContent = A > 0 ? ((int / A) * 100).toFixed(0) + '%' : '—';
+  updateAmountInWords('fp-i', 'fp-words');
   savePreferences();
 }
 const cf = calculateFD;
@@ -1810,9 +1971,9 @@ function calculateRD() {
   const yr = Math.min(Math.max(rawYr, 0.25), 30);
 
   if (isNaN(M) || M <= 0 || isNaN(yr) || yr <= 0 || isNaN(mr) || mr < 0) {
-    document.getElementById('r-mat').textContent = '₹0';
-    document.getElementById('r-inv').textContent = '₹0';
-    document.getElementById('r-int').textContent = '₹0';
+    document.getElementById('r-mat').textContent = fmt(0);
+    document.getElementById('r-inv').textContent = fmt(0);
+    document.getElementById('r-int').textContent = fmt(0);
     document.getElementById('r-eff').textContent = '—';
     updateDonut('ri-arc', 'rr-arc', 0, 0);
     const intPctEl = document.getElementById('r-int-pct');
@@ -1820,11 +1981,12 @@ function calculateRD() {
     return;
   }
 
+  const totalMonths = Math.max(1, Math.round(yr * 12));
   let bal = 0;
-  for (let i = 0; i < yr * 12; i++) {
+  for (let i = 0; i < totalMonths; i++) {
     bal = (bal + M) * (1 + mr);
   }
-  const dep = M * yr * 12;
+  const dep = M * totalMonths;
   const ret = bal - dep;
   // Effective Annual Yield (compounded annual growth rate / APY)
   const eff = (Math.pow(1 + mr, 12) - 1) * 100;
@@ -1836,6 +1998,7 @@ function calculateRD() {
   updateDonut('ri-arc', 'rr-arc', dep, ret);
   const intPctEl = document.getElementById('r-int-pct');
   if (intPctEl) intPctEl.textContent = bal > 0 ? ((ret / bal) * 100).toFixed(0) + '%' : '—';
+  updateAmountInWords('ra-i', 'ra-words');
   savePreferences();
 }
 const cr = calculateRD;
@@ -1853,10 +2016,10 @@ function calculateLumpsum() {
   const inf = Math.min(Math.max(rawInf, 0), 25) / 100;
 
   if (isNaN(P) || P <= 0 || isNaN(t) || t <= 0 || isNaN(r) || r < 0) {
-    document.getElementById('l-fv').textContent = '₹0';
-    document.getElementById('l-p').textContent = '₹0';
-    document.getElementById('l-g').textContent = '₹0';
-    document.getElementById('l-rl').textContent = '₹0';
+    document.getElementById('l-fv').textContent = fmt(0);
+    document.getElementById('l-p').textContent = fmt(0);
+    document.getElementById('l-g').textContent = fmt(0);
+    document.getElementById('l-rl').textContent = fmt(0);
     document.getElementById('l-ml').textContent = '0.00x';
     updateDonut('lp-arc', 'lg-arc', 0, 0);
     const gainPctEl = document.getElementById('l-gain-pct');
@@ -1876,6 +2039,7 @@ function calculateLumpsum() {
   updateDonut('lp-arc', 'lg-arc', P, g);
   const gainPctEl = document.getElementById('l-gain-pct');
   if (gainPctEl) gainPctEl.textContent = fv > 0 ? ((g / fv) * 100).toFixed(0) + '%' : '—';
+  updateAmountInWords('la-i', 'la-words');
   savePreferences();
 }
 const cl = calculateLumpsum;
@@ -1904,10 +2068,10 @@ function compareInvestments() {
   for (let i = 0; i < T * 12; i++) rb = (rb + rm) * (1 + rr);
 
   const opts = [
-    { icon: '📈', name: 'SIP Equity MF', rate: '~12%', inv: sm * T * 12, val: sc, note: 'Monthly ₹' + Math.round(sm).toLocaleString('en-IN') },
+    { icon: '📈', name: 'SIP Equity MF', rate: '~12%', inv: sm * T * 12, val: sc, note: 'Monthly ' + fmt(sm) },
     { icon: '💎', name: 'Lumpsum Equity', rate: '~12%', inv: P, val: P * Math.pow(1.12, T), note: 'One-time invest' },
     { icon: '🏦', name: 'Fixed Deposit', rate: '7%', inv: P, val: fdA, note: 'Quarterly comp.' },
-    { icon: '💰', name: 'Recurring Deposit', rate: '6.5%', inv: rm * T * 12, val: rb, note: 'Monthly ₹' + Math.round(rm).toLocaleString('en-IN') },
+    { icon: '💰', name: 'Recurring Deposit', rate: '6.5%', inv: rm * T * 12, val: rb, note: 'Monthly ' + fmt(rm) },
     { icon: '📊', name: 'Debt Fund', rate: '~7%', inv: P, val: P * Math.pow(1.07, T), note: 'Debt mutual fund' },
     { icon: '🏛️', name: 'PPF Scheme', rate: '7.1%', inv: P, val: P * Math.pow(1.071, T), note: 'Govt. backed' },
   ];
@@ -1932,6 +2096,7 @@ function compareInvestments() {
       <td class="tb">${fmtC(o.val)}</td>
       <td>${o.rate} p.a.</td>
     </tr>`).join('');
+  updateAmountInWords('ca-i', 'ca-words');
   savePreferences();
 }
 const cmp = compareInvestments;
@@ -1968,7 +2133,7 @@ function compareLoanProducts() {
   if (!isNaN(rPersonal) && rPersonal > 0) compareLoans[2].rate = Math.min(Math.max(rPersonal, 0.1), 40);
 
   if (isNaN(P) || isNaN(T) || n <= 0 || P < 100) {
-    document.getElementById('loan-cmp-cards').innerHTML = '<div style="color:var(--text3);padding:24px;text-align:center;grid-column:1/-1">Please enter a loan amount of at least ₹100 and valid tenure.</div>';
+    document.getElementById('loan-cmp-cards').innerHTML = `<div style="color:var(--text3);padding:24px;text-align:center;grid-column:1/-1">Please enter a loan amount of at least ${fmt(100)} and valid tenure.</div>`;
     document.getElementById('loan-cmp-tbody').innerHTML = '';
     const ytbody = document.getElementById('loan-cmp-year-tbody');
     if (ytbody) ytbody.innerHTML = '';
@@ -1989,7 +2154,7 @@ function compareLoanProducts() {
     <div class="cmp-card${r.emi === minEMI ? ' winner' : ''}">
       <div class="cmp-icon">${r.icon}</div>
       <div class="cmp-name">${r.name}</div>
-      <div class="cmp-amt" style="color:${r.color}">₹${Math.round(r.emi).toLocaleString('en-IN')}<span style="font-size:0.7rem;font-weight:500;color:var(--text2)">/mo</span></div>
+      <div class="cmp-amt" style="color:${r.color}">${fmt(r.emi)}<span style="font-size:0.7rem;font-weight:500;color:var(--text2)">/mo</span></div>
       <div class="cmp-note">@ ${r.rate}% p.a.</div>
       <div class="cmp-note" style="margin-top:4px">Interest: ${fmt(r.interest)}</div>
       ${r.emi === minEMI ? '<div class="win-tag" style="background:' + r.color + '">💰 Lowest EMI</div>' : ''}
@@ -2000,7 +2165,7 @@ function compareLoanProducts() {
     <tr>
       <td><span style="display:inline-flex;align-items:center;gap:6px">${r.icon} ${r.name}</span></td>
       <td><span style="color:${r.color};font-weight:700">${r.rate}%</span></td>
-      <td class="tb">₹${Math.round(r.emi).toLocaleString('en-IN')}</td>
+      <td class="tb">${fmt(r.emi)}</td>
       <td class="tr">${fmt(r.interest)}</td>
       <td style="font-weight:700">${fmt(r.total)}</td>
       <td>
@@ -2039,6 +2204,7 @@ function compareLoanProducts() {
     </tr>`;
   }
   ytbody.innerHTML = yrowsHtml;
+  updateAmountInWords('cl-p-i', 'cl-words');
   savePreferences();
 }
 const cmpLoan = compareLoanProducts;
@@ -2071,6 +2237,11 @@ function switchLoansSub(type, el) {
     updateAmountInWords('tu-p-i', 'tu-p-words');
     updateAmountInWords('tu-amt-i', 'tu-amt-words');
   }
+  (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : setTimeout)(() => {
+    const activeSub = document.getElementById('loans-sub-' + type);
+    if (activeSub) activeSub.querySelectorAll('input[type=range]').forEach(sl => updateSliderFill(sl));
+  });
+  savePreferences();
   triggerHaptic('light');
 }
 
@@ -2112,10 +2283,10 @@ function setBtFeeType(type, el) {
 }
 
 function calcBalanceTransfer() {
-  const pInput = document.getElementById('bt-p-s') || document.getElementById('bt-p-i');
-  const tInput = document.getElementById('bt-t-s') || document.getElementById('bt-t-i');
-  const r1Input = document.getElementById('bt-r1-s') || document.getElementById('bt-r1-i');
-  const r2Input = document.getElementById('bt-r2-s') || document.getElementById('bt-r2-i');
+  const pInput = document.getElementById('bt-p-i') || document.getElementById('bt-p-s');
+  const tInput = document.getElementById('bt-t-i') || document.getElementById('bt-t-s');
+  const r1Input = document.getElementById('bt-r1-i') || document.getElementById('bt-r1-s');
+  const r2Input = document.getElementById('bt-r2-i') || document.getElementById('bt-r2-s');
   const feeInput = document.getElementById('bt-fee-i');
 
   if (!pInput || !tInput || !r1Input || !r2Input) return;
@@ -2124,7 +2295,7 @@ function calcBalanceTransfer() {
   const T = Math.min(Math.max(parseFloat(tInput.value) || 0, 1), 30);
   const r1 = Math.min(Math.max(parseFloat(r1Input.value) || 0, 0.1), 30);
   const r2 = Math.min(Math.max(parseFloat(r2Input.value) || 0, 0.1), 30);
-  const feeVal = parseFloat(feeInput ? feeInput.value : 0.5) || 0;
+  const feeVal = Math.max(0, parseFloat(feeInput ? feeInput.value : 0.5) || 0);
   const activeFeeBtn = document.querySelector('.fee-type-btn.active');
   const feeType = activeFeeBtn ? activeFeeBtn.dataset.btFeeType : 'pct';
 
@@ -2135,15 +2306,17 @@ function calcBalanceTransfer() {
   const newTotal = newEMI * n;
   const currentInterest = Math.max(0, currentTotal - P);
   const newInterest = Math.max(0, newTotal - P);
-  const grossInterestSaved = Math.max(0, currentInterest - newInterest);
-  const monthlySavings = Math.max(0, currentEMI - newEMI);
+  const grossInterestSaved = currentInterest - newInterest;
+  const monthlySavings = currentEMI - newEMI;
 
   const processingFee = feeType === 'pct' ? (P * (feeVal / 100)) : feeVal;
   const netSavings = grossInterestSaved - processingFee;
-  const breakevenMonths = monthlySavings > 0 ? Math.ceil(processingFee / monthlySavings) : 0;
+  const breakevenMonths = (monthlySavings > 0 && processingFee > 0) ? Math.ceil(processingFee / monthlySavings) : 0;
 
   animateNumber('bt-net-savings', netSavings);
-  animateNumber('bt-monthly-savings', monthlySavings);
+  const netSavEl = document.getElementById('bt-net-savings');
+  if (netSavEl) netSavEl.style.color = netSavings >= 0 ? 'var(--green)' : 'var(--red)';
+  animateNumber('bt-monthly-savings', monthlySavings, (v) => fmt(v) + '/mo');
   animateNumber('bt-emi-current', currentEMI);
   animateNumber('bt-emi-new', newEMI);
   animateNumber('bt-interest-saved', grossInterestSaved);
@@ -2157,12 +2330,14 @@ function calcBalanceTransfer() {
       const mos = breakevenMonths % 12;
       let timeStr = yrs > 0 ? `${yrs}y ${mos}m` : `${mos} mos`;
       breakevenEl.textContent = `${breakevenMonths} Mos (${timeStr})`;
-    } else {
+    } else if (netSavings > 0) {
       breakevenEl.textContent = 'Immediate';
+    } else {
+      breakevenEl.textContent = 'Never';
     }
   }
 
-  updateBtInsight(netSavings, breakevenMonths, currentRate, newRate);
+  updateBtInsight(netSavings, breakevenMonths, r1, r2);
 
   const verdictEl = document.getElementById('bt-verdict');
   if (verdictEl) {
@@ -2174,24 +2349,26 @@ function calcBalanceTransfer() {
       verdictEl.innerHTML = `<span>⚖️ Moderate Savings: You save <b>${fmt(netSavings)}</b> net. Consider negotiating with your existing lender first.</span>`;
     } else {
       verdictEl.className = 'bt-verdict-badge bad';
-      verdictEl.innerHTML = `<span>⚠️ Not Recommended: Transfer fees (${fmt(processingFee)}) outweigh total interest savings (${fmt(grossInterestSaved)}).</span>`;
+      verdictEl.innerHTML = `<span>⚠️ Not Recommended: Transfer fees (${fmt(processingFee)}) outweigh interest savings (${fmt(Math.max(0, grossInterestSaved))}).</span>`;
     }
   }
 
   // Render Table
   renderBalanceTransferTable(P, T, r1, r2, currentEMI, newEMI);
   updateAmountInWords('bt-p-i', 'bt-words');
+  syncActivePresetChips();
+  savePreferences();
 }
 
 function renderBalanceTransferTable(P, T, r1, r2, emi1, emi2) {
   const tbody = document.getElementById('bt-schedule-tbody');
   if (!tbody) return;
-  tbody.innerHTML = '';
 
   let bal1 = P, bal2 = P;
   const mr1 = r1 / 100 / 12;
   const mr2 = r2 / 100 / 12;
   let cumSavings = 0;
+  let rowsHtml = '';
 
   for (let y = 1; y <= T; y++) {
     let pmt1 = 0, pmt2 = 0;
@@ -2209,20 +2386,34 @@ function renderBalanceTransferTable(P, T, r1, r2, emi1, emi2) {
         bal2 -= pp2;
       }
     }
-    const annualSaved = Math.max(0, pmt1 - pmt2);
+    const annualSaved = pmt1 - pmt2;
     cumSavings += annualSaved;
-    tbody.innerHTML += `<tr>
+    const savClass = annualSaved >= 0 ? 'tg' : 'tr';
+    const savPrefix = annualSaved >= 0 ? '+' : '';
+    rowsHtml += `<tr>
       <td>Year ${y}</td>
       <td class="tr">${fmt(pmt1)}</td>
       <td class="tg">${fmt(pmt2)}</td>
-      <td class="tg">+${fmt(annualSaved)}</td>
+      <td class="${savClass}">${savPrefix}${fmt(annualSaved)}</td>
       <td class="tb">${fmt(cumSavings)}</td>
     </tr>`;
   }
+  tbody.innerHTML = rowsHtml;
 }
 
 // ─── LOAN TOP-UP & RESTRUCTURE SIMULATOR ───
 let tuElapsedUnit = 'yr';
+let activeTuScenario = 'a';
+
+function selectTuScenario(scen) {
+  if (!['a', 'b', 'c'].includes(scen)) return;
+  activeTuScenario = scen;
+  ['a', 'b', 'c'].forEach(k => {
+    const card = document.getElementById('tu-scen-' + k);
+    if (card) card.classList.toggle('active', k === scen);
+  });
+  triggerHaptic('light');
+}
 
 function setTuElapsedUnit(unit) {
   tuElapsedUnit = unit;
@@ -2327,11 +2518,24 @@ function calcTopUp() {
   const newTenureYrs = Math.min(Math.max(parseFloat(newTenureInp ? newTenureInp.value : (T0 - (actualElapsedMonths/12))) || 1, 1), 35);
   const newTenureMonths = Math.round(newTenureYrs * 12);
 
+  // Keep elapsed bounds aligned with original tenure
+  const elapSl = document.getElementById('tu-elapsed-s');
+  const maxElapBound = tuElapsedUnit === 'yr' ? Math.max(1, Math.round(T0) - 1) : Math.max(1, (Math.round(T0) * 12) - 1);
+  if (elapInp && elapSl) {
+    elapInp.max = maxElapBound;
+    elapInp.dataset.max = maxElapBound;
+    elapSl.max = maxElapBound;
+    const maxLbl = document.getElementById('tu-elapsed-max-lbl');
+    if (maxLbl) maxLbl.textContent = tuElapsedUnit === 'yr' ? `${maxElapBound} Yrs` : `${maxElapBound} Mos`;
+    updateSliderFill(elapSl);
+  }
+
   // Update elapsed suffix text
   const elapSfx = document.getElementById('tu-elapsed-sfx');
   if (elapSfx) {
     if (tuElapsedUnit === 'yr') {
-      elapSfx.textContent = `${rawElapsed} Yr${rawElapsed > 1 ? 's' : ''} (${actualElapsedMonths} mos)`;
+      const dispYr = Math.round((actualElapsedMonths / 12) * 10) / 10;
+      elapSfx.textContent = `${dispYr} Yr${dispYr > 1 ? 's' : ''} (${actualElapsedMonths} mos)`;
     } else {
       const y = Math.floor(actualElapsedMonths / 12);
       const m = actualElapsedMonths % 12;
@@ -2418,7 +2622,7 @@ function calcTopUp() {
   if (heroSub) {
     heroSub.textContent = `Past Interest (${fmtC(cumInterestPaid)}) + Future Interest (${fmtC(futureInterestA)})`;
   }
-  animateNumber('tu-new-emi', emiScenarioA);
+  animateNumber('tu-new-emi', emiScenarioA, (v) => fmt(v) + '/mo');
   animateNumber('tu-orig-emi', origEMI);
   animateNumber('tu-paid-int', cumInterestPaid);
   animateNumber('tu-bal-before', outstandingBal);
@@ -2473,16 +2677,18 @@ function calcTopUp() {
   renderTopUpTable(phase1Yearly, mergedDebt, newTenureMonths, topRate, emiScenarioA, topAmt, actualElapsedMonths);
   updateAmountInWords('tu-p-i', 'tu-p-words');
   updateAmountInWords('tu-amt-i', 'tu-amt-words');
+  syncActivePresetChips();
+  savePreferences();
 }
 
 function renderTopUpTable(phase1Data, mergedPrincipal, remainingMonths, topRate, newEMI, topAmt, elapsedMonths) {
   const tbody = document.getElementById('tu-schedule-tbody');
   if (!tbody) return;
-  tbody.innerHTML = '';
 
+  let rowsHtml = '';
   // Render Phase 1 rows
   phase1Data.forEach(row => {
-    tbody.innerHTML += `<tr>
+    rowsHtml += `<tr>
       <td>Year ${row.year}</td>
       <td><span class="status-pill-orig">Original Loan</span></td>
       <td class="tr">${fmt(row.openBal)}</td>
@@ -2509,6 +2715,7 @@ function renderTopUpTable(phase1Data, mergedPrincipal, remainingMonths, topRate,
       if (bal <= 0.01) break;
       const ip = bal * mr;
       const pp = Math.min(newEMI - ip, bal);
+      if (pp <= 0) break;
       bal -= pp;
       yInt += ip;
       yPrin += pp;
@@ -2519,7 +2726,7 @@ function renderTopUpTable(phase1Data, mergedPrincipal, remainingMonths, topRate,
       ? `<span class="status-pill-topup">Top-Up (+${fmtC(topAmt)})</span>` 
       : `<span class="status-pill-topup">Restructured</span>`;
 
-    tbody.innerHTML += `<tr>
+    rowsHtml += `<tr>
       <td>Year ${yrNum}</td>
       <td>${phaseTag}</td>
       <td class="tr">${fmt(startBal)}</td>
@@ -2529,6 +2736,7 @@ function renderTopUpTable(phase1Data, mergedPrincipal, remainingMonths, topRate,
       <td class="tb">${fmt(Math.max(0, bal))}</td>
     </tr>`;
   }
+  tbody.innerHTML = rowsHtml;
 }
 
 // ─── STOCK AVERAGE CALCULATOR ───
@@ -2554,19 +2762,21 @@ function setAvgType(t, el) {
 function addAvgRow(qty = '', price = '') {
   avgRowCount++;
   const n = avgRowCount;
+  const container = document.getElementById('avg-rows');
+  const displayNum = (container ? container.querySelectorAll('.buy-row').length : 0) + 1;
   const div = document.createElement('div');
   div.className = 'buy-row';
   div.id = 'avg-row-' + n;
   div.innerHTML = `
-    <div class="buy-num">${n}</div>
+    <div class="buy-num">${displayNum}</div>
     <div class="inp-wrap avg-inp-wrap">
-      <input class="inp avg-inp" type="number" id="avg-qty-${n}" value="${qty}" min="0" placeholder="0" data-calc="avg" aria-label="Quantity for tranche ${n}">
+      <input class="inp avg-inp" type="number" id="avg-qty-${n}" value="${qty}" min="0" step="any" placeholder="0" data-calc="avg" aria-label="Quantity for tranche ${displayNum}">
     </div>
     <div class="inp-wrap avg-inp-wrap">
-      <input class="inp avg-inp" type="number" id="avg-price-${n}" value="${price}" min="0" placeholder="0.00" step="0.01" data-calc="avg" aria-label="Buy price for tranche ${n}">
+      <input class="inp avg-inp" type="number" id="avg-price-${n}" value="${price}" min="0" placeholder="0.00" step="any" data-calc="avg" aria-label="Buy price for tranche ${displayNum}">
     </div>
-    <button type="button" class="del-btn" data-action="remove-avg-row" data-val="${n}" title="Remove tranche ${n}" aria-label="Remove buy tranche ${n}">×</button>`;
-  document.getElementById('avg-rows').appendChild(div);
+    <button type="button" class="del-btn" data-action="remove-avg-row" data-val="${n}" title="Remove tranche ${displayNum}" aria-label="Remove buy tranche ${displayNum}">×</button>`;
+  container.appendChild(div);
   calcAvg();
   savePreferences();
 }
@@ -2576,8 +2786,19 @@ function removeAvgRow(n) {
   if (el) el.remove();
   const rows = document.querySelectorAll('#avg-rows .buy-row');
   rows.forEach((r, i) => {
+    const idx = i + 1;
+    const rowId = r.id.replace('avg-row-', '');
     const num = r.querySelector('.buy-num');
-    if (num) num.textContent = i + 1;
+    if (num) num.textContent = idx;
+    const qtyInp = document.getElementById('avg-qty-' + rowId);
+    if (qtyInp) qtyInp.setAttribute('aria-label', `Quantity for tranche ${idx}`);
+    const priceInp = document.getElementById('avg-price-' + rowId);
+    if (priceInp) priceInp.setAttribute('aria-label', `Buy price for tranche ${idx}`);
+    const delBtn = r.querySelector('.del-btn');
+    if (delBtn) {
+      delBtn.setAttribute('title', `Remove tranche ${idx}`);
+      delBtn.setAttribute('aria-label', `Remove buy tranche ${idx}`);
+    }
   });
   calcAvg();
   savePreferences();
@@ -2671,8 +2892,8 @@ function calcAvg() {
         <div class="avg-bar" style="width:${Math.min(Math.abs(pnlPct), 100)}%;background:${isProfit ? 'var(--green)' : 'var(--red)'}"></div>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:0.75rem;color:var(--text3);font-weight:600">
-        <span>Avg Cost: ${sym}${avgPrice.toFixed(2)}</span>
-        <span>CMP: ${sym}${cmp.toLocaleString(loc, { minimumFractionDigits: 2 })}</span>
+        <span>Avg Cost: ${sym}${avgPrice.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        <span>CMP: ${sym}${cmp.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
       </div>
     </div>` : `<div class="avg-cmp-banner">Enter CMP above to calculate live P&L</div>`}`;
 
@@ -2705,7 +2926,7 @@ function calcAvg() {
   tfoot.innerHTML = `<tr>
     <td style="font-weight:800">Total</td>
     <td style="font-weight:800">${totalQty.toLocaleString(loc, { maximumFractionDigits: 4 })}</td>
-    <td class="tg" style="font-weight:800;color:var(--green)">Avg ${sym}${avgPrice.toFixed(2)}</td>
+    <td class="tg" style="font-weight:800;color:var(--green)">Avg ${sym}${avgPrice.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
     <td style="font-weight:800">${fmt(totalInv)}</td>
     <td style="font-weight:800">100%</td>
     <td>${totalPnl !== null
@@ -2741,12 +2962,12 @@ function openExportModal(tabKey) {
   if (activeTab === 'emi') {
     if (subTitle) subTitle.textContent = 'Loan EMI Repayment Schedule & Prepayment Breakdown';
     const p = document.getElementById('ep-i')?.value || '5000000';
-    const emi = document.getElementById('e-emi')?.textContent || '₹0';
-    const int = document.getElementById('e-int')?.textContent || '₹0';
-    const tot = document.getElementById('e-tot')?.textContent || '₹0';
+    const emi = document.getElementById('e-emi')?.textContent || fmt(0);
+    const int = document.getElementById('e-int')?.textContent || fmt(0);
+    const tot = document.getElementById('e-tot')?.textContent || fmt(0);
     if (summaryBox) {
       summaryBox.innerHTML = `
-        <div class="export-summary-item"><span class="export-summary-lbl">Loan Amount</span><span class="export-summary-val">₹${(+p).toLocaleString('en-IN')}</span></div>
+        <div class="export-summary-item"><span class="export-summary-lbl">Loan Amount</span><span class="export-summary-val">${fmt(+p)}</span></div>
         <div class="export-summary-item"><span class="export-summary-lbl">Monthly EMI</span><span class="export-summary-val" style="color:var(--green)">${emi}</span></div>
         <div class="export-summary-item"><span class="export-summary-lbl">Total Interest</span><span class="export-summary-val" style="color:var(--red)">${int}</span></div>
         <div class="export-summary-item"><span class="export-summary-lbl">Total Outflow</span><span class="export-summary-val">${tot}</span></div>
@@ -2755,27 +2976,53 @@ function openExportModal(tabKey) {
   } else if (activeTab === 'sip') {
     if (subTitle) subTitle.textContent = 'SIP Wealth Accumulation & Compound Returns';
     const sa = document.getElementById('sa-i')?.value || '10000';
-    const inv = document.getElementById('s-inv')?.textContent || '₹0';
-    const gain = document.getElementById('s-ret')?.textContent || '₹0';
-    const tot = document.getElementById('s-tot')?.textContent || '₹0';
+    const inv = document.getElementById('s-inv')?.textContent || fmt(0);
+    const gain = document.getElementById('s-ret')?.textContent || fmt(0);
+    const tot = document.getElementById('s-tot')?.textContent || fmt(0);
     if (summaryBox) {
       summaryBox.innerHTML = `
-        <div class="export-summary-item"><span class="export-summary-lbl">Monthly SIP</span><span class="export-summary-val">₹${(+sa).toLocaleString('en-IN')}</span></div>
+        <div class="export-summary-item"><span class="export-summary-lbl">Monthly SIP</span><span class="export-summary-val">${fmt(+sa)}</span></div>
         <div class="export-summary-item"><span class="export-summary-lbl">Total Invested</span><span class="export-summary-val">${inv}</span></div>
         <div class="export-summary-item"><span class="export-summary-lbl">Accrued Gains</span><span class="export-summary-val" style="color:var(--green)">${gain}</span></div>
         <div class="export-summary-item"><span class="export-summary-lbl">Maturity Corpus</span><span class="export-summary-val" style="color:var(--green)">${tot}</span></div>
       `;
     }
   } else if (activeTab === 'compare-loan') {
-    if (subTitle) subTitle.textContent = 'Home vs Car vs Personal Loan Cost Comparison';
-    const p = document.getElementById('cl-p-i')?.value || '3000000';
-    const t = document.getElementById('cl-t-i')?.value || '20';
-    if (summaryBox) {
-      summaryBox.innerHTML = `
-        <div class="export-summary-item"><span class="export-summary-lbl">Loan Amount</span><span class="export-summary-val">₹${(+p).toLocaleString('en-IN')}</span></div>
-        <div class="export-summary-item"><span class="export-summary-lbl">Tenure</span><span class="export-summary-val">${t} Years</span></div>
-        <div class="export-summary-item"><span class="export-summary-lbl">Categories</span><span class="export-summary-val">Home · Car · Personal</span></div>
-      `;
+    if (currentLoansSub === 'refinance') {
+      if (subTitle) subTitle.textContent = 'Balance Transfer & Refinance Savings Analysis';
+      const net = document.getElementById('bt-net-savings')?.textContent || fmt(0);
+      const mo = document.getElementById('bt-monthly-savings')?.textContent || fmt(0);
+      const be = document.getElementById('bt-breakeven')?.textContent || '—';
+      if (summaryBox) {
+        summaryBox.innerHTML = `
+          <div class="export-summary-item"><span class="export-summary-lbl">Net Savings</span><span class="export-summary-val" style="color:var(--green)">${net}</span></div>
+          <div class="export-summary-item"><span class="export-summary-lbl">Monthly Saved</span><span class="export-summary-val">${mo}</span></div>
+          <div class="export-summary-item"><span class="export-summary-lbl">Break-Even</span><span class="export-summary-val">${be}</span></div>
+        `;
+      }
+    } else if (currentLoansSub === 'topup') {
+      if (subTitle) subTitle.textContent = 'Loan Top-Up & Restructure Lifecycle Statement';
+      const newEmi = document.getElementById('tu-new-emi')?.textContent || fmt(0);
+      const debt = document.getElementById('tu-total-debt')?.textContent || fmt(0);
+      const lifeInt = document.getElementById('tu-hero-lifetime-int')?.textContent || fmt(0);
+      if (summaryBox) {
+        summaryBox.innerHTML = `
+          <div class="export-summary-item"><span class="export-summary-lbl">Merged Debt</span><span class="export-summary-val">${debt}</span></div>
+          <div class="export-summary-item"><span class="export-summary-lbl">New EMI</span><span class="export-summary-val" style="color:var(--blue)">${newEmi}</span></div>
+          <div class="export-summary-item"><span class="export-summary-lbl">Lifetime Interest</span><span class="export-summary-val">${lifeInt}</span></div>
+        `;
+      }
+    } else {
+      if (subTitle) subTitle.textContent = 'Home vs Car vs Personal Loan Cost Comparison';
+      const p = document.getElementById('cl-p-i')?.value || '3000000';
+      const t = document.getElementById('cl-t-i')?.value || '20';
+      if (summaryBox) {
+        summaryBox.innerHTML = `
+          <div class="export-summary-item"><span class="export-summary-lbl">Loan Amount</span><span class="export-summary-val">${fmt(+p)}</span></div>
+          <div class="export-summary-item"><span class="export-summary-lbl">Tenure</span><span class="export-summary-val">${t} Years</span></div>
+          <div class="export-summary-item"><span class="export-summary-lbl">Categories</span><span class="export-summary-val">Home · Car · Personal</span></div>
+        `;
+      }
     }
   } else if (activeTab === 'investments') {
     if (subTitle) subTitle.textContent = 'Investment Growth Matrix (FD, RD, Lumpsum & Multi-Asset)';
@@ -2854,8 +3101,8 @@ function exportEmiCSV() {
   const tot = document.getElementById('e-tot')?.textContent || '';
 
   let csv = 'EMI & Finance Calculator - Repayment Schedule\n';
-  csv += `Generated On,"${new Date().toLocaleString('en-IN')}"\n`;
-  csv += `Loan Amount,"₹${(+p).toLocaleString('en-IN')}"\n`;
+  csv += `Generated On,"${new Date().toLocaleString(currentCurrency.locale)}"\n`;
+  csv += `Loan Amount,"${fmt(+p)}"\n`;
   csv += `Interest Rate,"${r}% p.a."\n`;
   csv += `Tenure,"${yr} Years"\n`;
   csv += `Monthly EMI,"${emi}"\n`;
@@ -2884,8 +3131,8 @@ function exportSipCSV() {
   const tot = document.getElementById('s-tot')?.textContent || '';
 
   let csv = 'SIP Wealth Accumulation Schedule\n';
-  csv += `Generated On,"${new Date().toLocaleString('en-IN')}"\n`;
-  csv += `Monthly Investment,"₹${(+sa).toLocaleString('en-IN')}"\n`;
+  csv += `Generated On,"${new Date().toLocaleString(currentCurrency.locale)}"\n`;
+  csv += `Monthly Investment,"${fmt(+sa)}"\n`;
   csv += `Expected Return Rate,"${sr}% p.a."\n`;
   csv += `Investment Horizon,"${st} Years"\n`;
   csv += `Total Invested,"${inv}"\n`;
@@ -2901,14 +3148,46 @@ function exportSipCSV() {
 }
 
 function exportLoanCompareCSV() {
+  if (currentLoansSub === 'refinance') {
+    const rows = document.querySelectorAll('#bt-schedule-tbody tr');
+    if (rows.length === 0) { showToast('No refinance schedule to export'); return; }
+    const p = document.getElementById('bt-p-i')?.value || '0';
+    let csv = 'Loan Balance Transfer & Refinance Schedule\n';
+    csv += `Generated On,"${new Date().toLocaleString(currentCurrency.locale)}"\n`;
+    csv += `Outstanding Balance,"${fmt(+p)}"\n`;
+    csv += `Net Lifetime Savings,"${document.getElementById('bt-net-savings')?.textContent || ''}"\n\n`;
+    csv += 'Year,Current Bank Outflow,New Bank Outflow,Annual Cash Saved,Cumulative Savings\n';
+    rows.forEach(row => {
+      const cols = [...row.querySelectorAll('td')].map(td => `"${td.textContent.trim().replace(/"/g, '""')}"`);
+      csv += cols.join(',') + '\n';
+    });
+    downloadCSV(csv, 'balance-transfer-schedule.csv');
+    return;
+  }
+  if (currentLoansSub === 'topup') {
+    const rows = document.querySelectorAll('#tu-schedule-tbody tr');
+    if (rows.length === 0) { showToast('No top-up schedule to export'); return; }
+    let csv = 'Loan Top-Up & Restructure Schedule\n';
+    csv += `Generated On,"${new Date().toLocaleString(currentCurrency.locale)}"\n`;
+    csv += `Consolidated EMI,"${document.getElementById('tu-new-emi')?.textContent || ''}"\n`;
+    csv += `New Total Debt,"${document.getElementById('tu-total-debt')?.textContent || ''}"\n\n`;
+    csv += 'Year,Phase / Status,Opening Balance,EMI Outflow,Principal Repaid,Interest Paid,Closing Balance\n';
+    rows.forEach(row => {
+      const cols = [...row.querySelectorAll('td')].map(td => `"${td.textContent.trim().replace(/"/g, '""')}"`);
+      csv += cols.join(',') + '\n';
+    });
+    downloadCSV(csv, 'loan-topup-schedule.csv');
+    return;
+  }
+
   const rows1 = document.querySelectorAll('#loan-cmp-tbody tr');
   const rows2 = document.querySelectorAll('#loan-cmp-year-tbody tr');
   const p = document.getElementById('cl-p-i')?.value || '0';
   const t = document.getElementById('cl-t-i')?.value || '0';
 
   let csv = 'Side-by-Side Loan Cost Comparison\n';
-  csv += `Generated On,"${new Date().toLocaleString('en-IN')}"\n`;
-  csv += `Loan Principal,"₹${(+p).toLocaleString('en-IN')}"\n`;
+  csv += `Generated On,"${new Date().toLocaleString(currentCurrency.locale)}"\n`;
+  csv += `Loan Principal,"${fmt(+p)}"\n`;
   csv += `Tenure,"${t} Years"\n\n`;
 
   csv += 'Loan Category,Interest Rate,Monthly EMI,Total Interest,Total Outflow,Interest Burden %\n';
@@ -2934,8 +3213,8 @@ function exportInvestCSV() {
   const t = document.getElementById('ct-i')?.value || '0';
 
   let csv = 'Investment Suite - Instruments Comparison\n';
-  csv += `Generated On,"${new Date().toLocaleString('en-IN')}"\n`;
-  csv += `Investment Corpus,"₹${(+p).toLocaleString('en-IN')}"\n`;
+  csv += `Generated On,"${new Date().toLocaleString(currentCurrency.locale)}"\n`;
+  csv += `Investment Corpus,"${fmt(+p)}"\n`;
   csv += `Time Period,"${t} Years"\n\n`;
 
   csv += 'Instrument,Total Invested,Estimated Returns,Final Corpus,Historical Rate\n';
@@ -2954,10 +3233,10 @@ function exportAvgCSV() {
   }
   const cmpVal = document.getElementById('avg-cmp')?.value || '0';
   let csv = 'Portfolio Average Calculator Report\n';
-  csv += `Generated On,"${new Date().toLocaleString('en-IN')}"\n`;
+  csv += `Generated On,"${new Date().toLocaleString(currentCurrency.locale)}"\n`;
   csv += `Asset Category,"${avgType.toUpperCase()}"\n`;
-  if (+cmpVal > 0) csv += `Current Market Price (CMP),"₹${(+cmpVal).toLocaleString('en-IN')}"\n`;
-  csv += '\n#,Quantity / Units,Buy Price (₹),Total Invested,Portfolio Weight,P&L at CMP\n';
+  if (+cmpVal > 0) csv += `Current Market Price (CMP),"${fmt(+cmpVal)}"\n`;
+  csv += `\n#,Quantity / Units,Buy Price (${currentCurrency.symbol}),Total Invested,Portfolio Weight,P&L at CMP\n`;
 
   rows.forEach(row => {
     const cols = [...row.querySelectorAll('td')].map(td => `"${td.textContent.trim().replace(/"/g, '""')}"`);
@@ -2975,7 +3254,10 @@ function copyTableToClipboard() {
   const activeTab = getActiveTabKey();
   let tableSelector = '#e-tbody';
   if (activeTab === 'sip') tableSelector = '#s-tbody';
-  else if (activeTab === 'compare-loan') tableSelector = '#loan-cmp-tbody';
+  else if (activeTab === 'compare-loan') {
+    tableSelector = currentLoansSub === 'refinance' ? '#bt-schedule-tbody'
+      : currentLoansSub === 'topup' ? '#tu-schedule-tbody' : '#loan-cmp-tbody';
+  }
   else if (activeTab === 'investments') tableSelector = '#cmp-tbody';
   else if (activeTab === 'avg') tableSelector = '#avg-tbody';
 
@@ -3055,7 +3337,7 @@ function copySummaryText() {
     const emi = document.getElementById('e-emi')?.textContent || '';
     const int = document.getElementById('e-int')?.textContent || '';
     const tot = document.getElementById('e-tot')?.textContent || '';
-    text = `🏠 Loan EMI Calculation Summary:\n• Loan Amount: ₹${(+p).toLocaleString('en-IN')}\n• Rate: ${r}% p.a.\n• Tenure: ${yr} Years\n• Monthly EMI: ${emi}\n• Total Interest: ${int}\n• Total Outflow: ${tot}\n\nCalculated with EMI & Finance Calculator`;
+    text = `🏠 Loan EMI Calculation Summary:\n• Loan Amount: ${fmt(+p)}\n• Rate: ${r}% p.a.\n• Tenure: ${yr} Years\n• Monthly EMI: ${emi}\n• Total Interest: ${int}\n• Total Outflow: ${tot}\n\nCalculated with EMI & Finance Calculator`;
   } else if (activeTab === 'sip') {
     const sa = document.getElementById('sa-i')?.value || '0';
     const sr = document.getElementById('sr-i')?.value || '0';
@@ -3063,11 +3345,17 @@ function copySummaryText() {
     const inv = document.getElementById('s-inv')?.textContent || '';
     const gain = document.getElementById('s-ret')?.textContent || '';
     const tot = document.getElementById('s-tot')?.textContent || '';
-    text = `📈 SIP Investment Estimate:\n• Monthly: ₹${(+sa).toLocaleString('en-IN')}\n• Return: ${sr}% p.a.\n• Horizon: ${st} Years\n• Total Invested: ${inv}\n• Accrued Gains: ${gain}\n• Final Corpus: ${tot}\n\nCalculated with EMI & Finance Calculator`;
+    text = `📈 SIP Investment Estimate:\n• Monthly: ${fmt(+sa)}\n• Return: ${sr}% p.a.\n• Horizon: ${st} Years\n• Total Invested: ${inv}\n• Accrued Gains: ${gain}\n• Final Corpus: ${tot}\n\nCalculated with EMI & Finance Calculator`;
   } else if (activeTab === 'compare-loan') {
-    const p = document.getElementById('cl-p-i')?.value || '0';
-    const t = document.getElementById('cl-t-i')?.value || '0';
-    text = `🏦 Loan Comparison Summary:\n• Principal: ₹${(+p).toLocaleString('en-IN')}\n• Tenure: ${t} Years\n• Comparing Home, Car & Personal Loans\n\nCalculated with EMI & Finance Calculator`;
+    if (currentLoansSub === 'refinance') {
+      text = `🔄 Balance Transfer Summary:\n• Net Savings: ${document.getElementById('bt-net-savings')?.textContent || ''}\n• Monthly Saved: ${document.getElementById('bt-monthly-savings')?.textContent || ''}\n• Break-Even: ${document.getElementById('bt-breakeven')?.textContent || ''}\n\nCalculated with EMI & Finance Calculator`;
+    } else if (currentLoansSub === 'topup') {
+      text = `📈 Loan Top-Up Summary:\n• Consolidated EMI: ${document.getElementById('tu-new-emi')?.textContent || ''}\n• Total Debt: ${document.getElementById('tu-total-debt')?.textContent || ''}\n• Lifetime Interest: ${document.getElementById('tu-hero-lifetime-int')?.textContent || ''}\n\nCalculated with EMI & Finance Calculator`;
+    } else {
+      const p = document.getElementById('cl-p-i')?.value || '0';
+      const t = document.getElementById('cl-t-i')?.value || '0';
+      text = `🏦 Loan Comparison Summary:\n• Principal: ${fmt(+p)}\n• Tenure: ${t} Years\n• Comparing Home, Car & Personal Loans\n\nCalculated with EMI & Finance Calculator`;
+    }
   } else {
     text = `📊 Financial Calculation Report from EMI & Finance Calculator: ${window.location.href}`;
   }
@@ -3083,8 +3371,8 @@ function triggerPrint(tabKey) {
 
   // Set date
   const now = new Date();
-  const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) +
-    ', ' + now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  const dateStr = now.toLocaleDateString(currentCurrency.locale, { day: '2-digit', month: 'short', year: 'numeric' }) +
+    ', ' + now.toLocaleTimeString(currentCurrency.locale, { hour: '2-digit', minute: '2-digit' });
   const dateEl = document.getElementById('print-header-date');
   if (dateEl) dateEl.textContent = dateStr;
 
@@ -3096,11 +3384,11 @@ function triggerPrint(tabKey) {
       const p = document.getElementById('ep-i')?.value || '0';
       const r = document.getElementById('er-i')?.value || '0';
       const yr = document.getElementById('eyr-i')?.value || '0';
-      const emi = document.getElementById('e-emi')?.textContent || '₹0';
-      const int = document.getElementById('e-int')?.textContent || '₹0';
-      const tot = document.getElementById('e-tot')?.textContent || '₹0';
+      const emi = document.getElementById('e-emi')?.textContent || fmt(0);
+      const int = document.getElementById('e-int')?.textContent || fmt(0);
+      const tot = document.getElementById('e-tot')?.textContent || fmt(0);
       summaryBox.innerHTML = `
-        <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Loan Amount</div><div style="font-size:10pt;font-weight:800">₹${(+p).toLocaleString('en-IN')}</div></div>
+        <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Loan Amount</div><div style="font-size:10pt;font-weight:800">${fmt(+p)}</div></div>
         <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Interest Rate</div><div style="font-size:10pt;font-weight:800">${r}% p.a.</div></div>
         <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Tenure</div><div style="font-size:10pt;font-weight:800">${yr} Years</div></div>
         <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Monthly EMI</div><div style="font-size:10pt;font-weight:800;color:#00b386">${emi}</div></div>
@@ -3112,11 +3400,11 @@ function triggerPrint(tabKey) {
       const sa = document.getElementById('sa-i')?.value || '0';
       const sr = document.getElementById('sr-i')?.value || '0';
       const st = document.getElementById('st-i')?.value || '0';
-      const inv = document.getElementById('s-inv')?.textContent || '₹0';
-      const gain = document.getElementById('s-ret')?.textContent || '₹0';
-      const tot = document.getElementById('s-tot')?.textContent || '₹0';
+      const inv = document.getElementById('s-inv')?.textContent || fmt(0);
+      const gain = document.getElementById('s-ret')?.textContent || fmt(0);
+      const tot = document.getElementById('s-tot')?.textContent || fmt(0);
       summaryBox.innerHTML = `
-        <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Monthly Deposit</div><div style="font-size:10pt;font-weight:800">₹${(+sa).toLocaleString('en-IN')}</div></div>
+        <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Monthly Deposit</div><div style="font-size:10pt;font-weight:800">${fmt(+sa)}</div></div>
         <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Expected Return</div><div style="font-size:10pt;font-weight:800">${sr}% p.a.</div></div>
         <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Time Horizon</div><div style="font-size:10pt;font-weight:800">${st} Years</div></div>
         <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Total Invested</div><div style="font-size:10pt;font-weight:800">${inv}</div></div>
@@ -3128,7 +3416,7 @@ function triggerPrint(tabKey) {
       const p = document.getElementById('cl-p-i')?.value || '0';
       const t = document.getElementById('cl-t-i')?.value || '0';
       summaryBox.innerHTML = `
-        <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Loan Amount</div><div style="font-size:10pt;font-weight:800">₹${(+p).toLocaleString('en-IN')}</div></div>
+        <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Loan Amount</div><div style="font-size:10pt;font-weight:800">${fmt(+p)}</div></div>
         <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Tenure</div><div style="font-size:10pt;font-weight:800">${t} Years</div></div>
         <div><div style="font-size:7pt;color:#6b7280;text-transform:uppercase">Report Scope</div><div style="font-size:10pt;font-weight:800">3 Categories Analyzed</div></div>
       `;
@@ -3172,13 +3460,13 @@ function shareCurrentCalc() {
     const yr = document.getElementById('eyr-i')?.value || '0';
     const emi = document.getElementById('e-emi')?.textContent || '';
     const int = document.getElementById('e-int')?.textContent || '';
-    shareText = `🏠 Loan EMI Calculation:\nLoan Amount: ₹${(+p).toLocaleString('en-IN')}\nRate: ${r}% p.a.\nTenure: ${yr} Years\n\nMonthly EMI: ${emi}\nTotal Interest: ${int}\n\nCalculated with EMI & Finance Calculator`;
+    shareText = `🏠 Loan EMI Calculation:\nLoan Amount: ${fmt(+p)}\nRate: ${r}% p.a.\nTenure: ${yr} Years\n\nMonthly EMI: ${emi}\nTotal Interest: ${int}\n\nCalculated with EMI & Finance Calculator`;
   } else if (activeTab === 'sip') {
     const sa = document.getElementById('sa-i')?.value || '0';
     const sr = document.getElementById('sr-i')?.value || '0';
     const st = document.getElementById('st-i')?.value || '0';
     const tot = document.getElementById('s-tot')?.textContent || '';
-    shareText = `📈 SIP Investment Estimate:\nMonthly: ₹${(+sa).toLocaleString('en-IN')}\nExpected Return: ${sr}% p.a.\nTenure: ${st} Years\n\nTotal Corpus: ${tot}\n\nCalculated with EMI & Finance Calculator`;
+    shareText = `📈 SIP Investment Estimate:\nMonthly: ${fmt(+sa)}\nExpected Return: ${sr}% p.a.\nTenure: ${st} Years\n\nTotal Corpus: ${tot}\n\nCalculated with EMI & Finance Calculator`;
   } else {
     shareText = `Check out this financial calculator app: ${window.location.href}`;
   }
@@ -3212,12 +3500,12 @@ function setTheme(theme) {
     // Light mode: show sun icon (to switch back to dark)
     if (sun) sun.style.display = 'block';
     if (moon) moon.style.display = 'none';
-    if (meta) meta.setAttribute('content', '#f0f4f8');
+    if (meta) meta.setAttribute('content', '#f1f5f9');
   } else {
     // Dark mode (default): show moon icon (to switch to light)
     if (sun) sun.style.display = 'none';
     if (moon) moon.style.display = 'block';
-    if (meta) meta.setAttribute('content', '#060e1e');
+    if (meta) meta.setAttribute('content', '#050b18');
   }
   localStorage.setItem('emi_theme', theme);
   // Refresh slider fills after theme change
@@ -3261,6 +3549,7 @@ function getPreferencesPayload() {
     // Navigation
     activeTab: typeof getActiveTabKey === 'function' ? getActiveTabKey() : 'emi',
     investSub: typeof currentInvestSub !== 'undefined' ? currentInvestSub : 'compare',
+    loansSub: typeof currentLoansSub !== 'undefined' ? currentLoansSub : 'compare',
 
     // Tab 1: EMI
     loanType: typeof currentLoanType !== 'undefined' ? currentLoanType : 'home',
@@ -3271,6 +3560,7 @@ function getPreferencesPayload() {
     prepayMonthly: document.getElementById('prepay-monthly')?.value,
     prepayYearly: document.getElementById('prepay-yearly')?.value,
     prepayOpen: document.getElementById('prepay-accordion')?.classList.contains('active') || false,
+    userSalary: document.getElementById('user-salary-inp')?.value,
     taxSlab: typeof currentTaxSlab !== 'undefined' ? currentTaxSlab : 30,
     emiMode: typeof emiMode !== 'undefined' ? emiMode : 'yr',
 
@@ -3280,9 +3570,26 @@ function getPreferencesPayload() {
     st: document.getElementById('st-i')?.value,
     ss: document.getElementById('ss-i')?.value,
 
-    // Tab 3: Compare Loans
+    // Tab 3: Compare Loans, Balance Transfer & Top-Up
     clP: document.getElementById('cl-p-i')?.value,
     clT: document.getElementById('cl-t-i')?.value,
+    clR1: document.getElementById('cl-r1-i')?.value,
+    clR2: document.getElementById('cl-r2-i')?.value,
+    clR3: document.getElementById('cl-r3-i')?.value,
+    btP: document.getElementById('bt-p-i')?.value,
+    btT: document.getElementById('bt-t-i')?.value,
+    btR1: document.getElementById('bt-r1-i')?.value,
+    btR2: document.getElementById('bt-r2-i')?.value,
+    btFee: document.getElementById('bt-fee-i')?.value,
+    btFeeType: document.querySelector('.fee-type-btn.active')?.dataset.btFeeType || 'pct',
+    tuP: document.getElementById('tu-p-i')?.value,
+    tuR: document.getElementById('tu-r-i')?.value,
+    tuT: document.getElementById('tu-t-i')?.value,
+    tuElapsed: document.getElementById('tu-elapsed-i')?.value,
+    tuElapsedUnit: typeof tuElapsedUnit !== 'undefined' ? tuElapsedUnit : 'yr',
+    tuAmt: document.getElementById('tu-amt-i')?.value,
+    tuRate: document.getElementById('tu-rate-i')?.value,
+    tuNewTenure: document.getElementById('tu-newtenure-i')?.value,
 
     // Tab 4: Investment Suite
     ca: document.getElementById('ca-i')?.value,
@@ -3368,8 +3675,14 @@ function restorePreferences() {
 
       if (d.prepayOpen) {
         const acc = document.getElementById('prepay-accordion');
-        if (acc) acc.classList.add('active');
+        if (acc) {
+          acc.classList.add('active');
+          acc.querySelector('.accordion-header')?.setAttribute('aria-expanded', 'true');
+        }
       }
+
+      const salEl = document.getElementById('user-salary-inp');
+      if (salEl && d.userSalary !== undefined) salEl.value = d.userSalary;
 
       if (d.taxSlab) {
         currentTaxSlab = parseInt(d.taxSlab, 10) || 30;
@@ -3383,7 +3696,9 @@ function restorePreferences() {
         document.querySelectorAll('#tab-emi .toggle-pill .pill-btn').forEach(b => {
           const isYr = d.emiMode === 'yr' && b.textContent.includes('Year');
           const isMo = d.emiMode === 'mo' && b.textContent.includes('Month');
-          b.classList.toggle('active', isYr || isMo);
+          const isAct = isYr || isMo;
+          b.classList.toggle('active', isAct);
+          b.setAttribute('aria-selected', isAct ? 'true' : 'false');
         });
       }
 
@@ -3393,9 +3708,44 @@ function restorePreferences() {
       setValAndSlider('st-i', 'st-s', d.st);
       setValAndSlider('ss-i', 'ss-s', d.ss);
 
-      // 3. Compare Loans Tab
+      // 3. Compare Loans, Refinance & Top-Up Tab
       setValAndSlider('cl-p-i', 'cl-p-s', d.clP);
       setValAndSlider('cl-t-i', 'cl-t-s', d.clT);
+      if (d.clR1 !== undefined) { const el = document.getElementById('cl-r1-i'); if (el) el.value = d.clR1; }
+      if (d.clR2 !== undefined) { const el = document.getElementById('cl-r2-i'); if (el) el.value = d.clR2; }
+      if (d.clR3 !== undefined) { const el = document.getElementById('cl-r3-i'); if (el) el.value = d.clR3; }
+
+      setValAndSlider('bt-p-i', 'bt-p-s', d.btP);
+      setValAndSlider('bt-t-i', 'bt-t-s', d.btT);
+      setValAndSlider('bt-r1-i', 'bt-r1-s', d.btR1);
+      setValAndSlider('bt-r2-i', 'bt-r2-s', d.btR2);
+      if (d.btFeeType) {
+        document.querySelectorAll('.fee-type-btn[data-bt-fee-type]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.btFeeType === d.btFeeType);
+        });
+        const pfx = document.getElementById('bt-fee-pfx');
+        const sfx = document.getElementById('bt-fee-sfx');
+        if (pfx) pfx.style.display = d.btFeeType === 'flat' ? 'flex' : 'none';
+        if (sfx) sfx.style.display = d.btFeeType === 'pct' ? 'flex' : 'none';
+      }
+      if (d.btFee !== undefined) { const el = document.getElementById('bt-fee-i'); if (el) el.value = d.btFee; }
+
+      setValAndSlider('tu-p-i', 'tu-p-s', d.tuP);
+      setValAndSlider('tu-r-i', 'tu-r-s', d.tuR);
+      setValAndSlider('tu-t-i', 'tu-t-s', d.tuT);
+      if (d.tuElapsedUnit === 'mo' || d.tuElapsedUnit === 'yr') {
+        tuElapsedUnit = d.tuElapsedUnit;
+        document.getElementById('tu-elapsed-unit-yr')?.classList.toggle('active', tuElapsedUnit === 'yr');
+        document.getElementById('tu-elapsed-unit-mo')?.classList.toggle('active', tuElapsedUnit === 'mo');
+      }
+      setValAndSlider('tu-elapsed-i', 'tu-elapsed-s', d.tuElapsed);
+      setValAndSlider('tu-amt-i', 'tu-amt-s', d.tuAmt);
+      setValAndSlider('tu-rate-i', 'tu-rate-s', d.tuRate);
+      setValAndSlider('tu-newtenure-i', 'tu-newtenure-s', d.tuNewTenure);
+      if (d.loansSub) {
+        const lChip = document.querySelector(`#tab-compare-loan .subnav-pills .chip[data-val="${d.loansSub}"]`);
+        switchLoansSub(d.loansSub, lChip);
+      }
 
       // 4. Investment Suite Tab
       setValAndSlider('ca-i', 'ca-s', d.ca);
@@ -3424,7 +3774,7 @@ function restorePreferences() {
 
       if (d.investSub) {
         currentInvestSub = d.investSub;
-        const chip = document.querySelector(`.subnav-pills .chip[onclick*="${d.investSub}"]`);
+        const chip = document.querySelector(`#tab-investments .subnav-pills .chip[data-val="${d.investSub}"]`);
         if (chip) {
           switchInvestSub(d.investSub, chip);
         } else {
@@ -3584,7 +3934,7 @@ function forceCheckUpdate() {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     // Cache bust query string ensures Safari always fetches updated sw script
-    navigator.serviceWorker.register('./sw.js?v=16', { scope: './' })
+    navigator.serviceWorker.register('./sw.js?v=17', { scope: './' })
       .then(reg => {
         // Check for updates on startup
         reg.update();
@@ -3657,18 +4007,18 @@ function updateTaxBenefits() {
   const n = yr * 12 + mo;
   const r = annualRate / 100 / 12;
 
-  const taxCard = document.getElementById('home-tax-card');
-  if (!taxCard) return;
+  const taxWrap = document.getElementById('home-tax-wrap') || document.getElementById('home-tax-card');
+  if (!taxWrap) return;
 
-  if (typeof currentLoanType !== 'undefined' && currentLoanType !== 'home') {
-    taxCard.style.display = 'none';
+  if ((typeof currentLoanType !== 'undefined' && currentLoanType !== 'home') || currentCurrency.code !== 'INR') {
+    taxWrap.style.display = 'none';
     return;
   }
   if (isNaN(P) || P < 100 || isNaN(n) || n <= 0 || isNaN(r) || r <= 0) {
-    taxCard.style.display = 'none';
+    taxWrap.style.display = 'none';
     return;
   }
-  taxCard.style.display = 'block';
+  taxWrap.style.display = 'block';
 
   // Calculate Year 1 Interest and Principal
   const pow = Math.pow(1 + r, n);
@@ -3705,7 +4055,10 @@ function updateTaxBenefits() {
 }
 
 // ─── DONUT CHART INTERACTIVE TOOLTIP ENGINE ───
+let _donutTooltipsBound = false;
 function initDonutTooltips() {
+  if (_donutTooltipsBound) return;
+  _donutTooltipsBound = true;
   let tip = document.getElementById('donut-tooltip');
   if (!tip) {
     tip = document.createElement('div');
@@ -3878,6 +4231,9 @@ function handleAction(action, val, target, el, e) {
     case 'set-tu-elapsed-unit':
       setTuElapsedUnit(val);
       break;
+    case 'select-tu-scenario':
+      selectTuScenario(val);
+      break;
   }
 }
 
@@ -3907,7 +4263,7 @@ function runCalculatorByName(name) {
       compareInvestments();
       break;
     case 'cmpLoan':
-      compareLoans();
+      compareLoanProducts();
       break;
     case 'avg':
       calcAvg();
@@ -3929,7 +4285,9 @@ function runCalculatorByName(name) {
 // ─── PULL TO REFRESH (iOS PWA Standalone & Mobile Gesture) ───
 function initPullToRefresh() {
   const ptr = document.getElementById('ptr-indicator');
-  if (!ptr) return;
+  if (!ptr || ptr.dataset.ptrBound === '1') return;
+  ptr.dataset.ptrBound = '1';
+  const ptrText = ptr.querySelector('.ptr-text');
   let startY = 0;
   let currentY = 0;
   let isPulling = false;
@@ -3938,6 +4296,7 @@ function initPullToRefresh() {
   window.addEventListener('touchstart', (e) => {
     if (window.scrollY <= 3) {
       startY = e.touches[0].pageY;
+      currentY = startY;
       isPulling = true;
     } else {
       isPulling = false;
@@ -3950,14 +4309,14 @@ function initPullToRefresh() {
     const diff = currentY - startY;
     if (diff > 10 && window.scrollY <= 3) {
       const pullDist = Math.min(diff * 0.45, THRESHOLD + 25);
-      ptr.style.transform = `translateY(${pullDist}px)`;
+      ptr.style.transform = `translateX(-50%) translateY(${pullDist}px)`;
       ptr.style.opacity = Math.min(pullDist / THRESHOLD, 1);
       if (pullDist >= THRESHOLD) {
-        ptr.classList.add('ptr-ready');
-        ptr.textContent = '↑ Release to refresh';
+        ptr.classList.add('ready');
+        if (ptrText) ptrText.textContent = 'Release to refresh';
       } else {
-        ptr.classList.remove('ptr-ready');
-        ptr.textContent = '↓ Pull down to refresh';
+        ptr.classList.remove('ready');
+        if (ptrText) ptrText.textContent = 'Pull to refresh';
       }
     }
   }, { passive: true });
@@ -3968,28 +4327,46 @@ function initPullToRefresh() {
     const diff = currentY - startY;
     const pullDist = Math.min(diff * 0.45, THRESHOLD + 25);
     if (pullDist >= THRESHOLD) {
-      ptr.textContent = '↻ Checking for updates...';
-      ptr.style.transform = `translateY(55px)`;
+      if (ptrText) ptrText.textContent = 'Checking for updates...';
+      ptr.classList.remove('ready');
+      ptr.classList.add('refreshing');
+      ptr.style.transform = 'translateX(-50%) translateY(55px)';
       triggerHaptic('medium');
       setTimeout(() => {
         forceCheckUpdate();
         setTimeout(() => {
           ptr.style.transform = '';
           ptr.style.opacity = '';
-          ptr.classList.remove('ptr-ready');
+          ptr.classList.remove('ready', 'refreshing');
+          if (ptrText) ptrText.textContent = 'Pull to refresh';
         }, 1200);
       }, 300);
     } else {
       ptr.style.transform = '';
       ptr.style.opacity = '';
-      ptr.classList.remove('ptr-ready');
+      ptr.classList.remove('ready', 'refreshing');
+      if (ptrText) ptrText.textContent = 'Pull to refresh';
     }
     startY = 0;
     currentY = 0;
   });
 }
 
+let _appListenersInitialized = false;
 function initAppEventListeners() {
+  if (_appListenersInitialized) return;
+  _appListenersInitialized = true;
+
+  // Global keyboard activation for accessible role="button" elements
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      const btn = e.target.closest('[data-action][role="button"]');
+      if (btn) {
+        e.preventDefault();
+        handleAction(btn.dataset.action, btn.dataset.val, btn.dataset.target, btn, e);
+      }
+    }
+  });
   // Global click delegation
   document.addEventListener('click', (e) => {
     const actionEl = e.target.closest('[data-action]');
@@ -4098,20 +4475,20 @@ window.i2s = syncInputToSlider;
 window.fmtC = fmtC;
 
 // Attach listeners, tooltips and initial chart redraw on DOM ready
-document.addEventListener('DOMContentLoaded', () => {
+function bootstrapAppUI() {
   initAppEventListeners();
   updateCurrencyUI();
   updateAllAmountInWords();
+  updateAllSliderFills();
+  syncActivePresetChips();
   calcBalanceTransfer();
   calcTopUp();
-});
+}
 
-if (document.readyState === 'interactive' || document.readyState === 'complete') {
-  initAppEventListeners();
-  updateCurrencyUI();
-  updateAllAmountInWords();
-  calcBalanceTransfer();
-  calcTopUp();
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrapAppUI);
+} else {
+  bootstrapAppUI();
 }
 
 window.addEventListener('load', () => {
@@ -4120,10 +4497,9 @@ window.addEventListener('load', () => {
     updateTaxBenefits();
     updateCurrencyUI();
     updateAllAmountInWords();
-    calcBalanceTransfer();
-    calcTopUp();
+    updateAllSliderFills();
     initChartScrubbing();
     if (window._lastYearlyAmortData) drawAmortizationChart(window._lastYearlyAmortData);
     if (window._lastSipChartData) drawSipChart(window._lastSipChartData);
-  }, 200);
+  }, 150);
 });

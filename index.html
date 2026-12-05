@@ -304,7 +304,7 @@
     </div>
 
     <!-- Results Card -->
-    <div class="card">
+    <div class="card" id="emi-results-card">
       <div class="res-row res-main">
         <span class="res-key" style="font-weight:700;color:var(--text);font-size:.95rem">Monthly EMI</span>
         <span class="res-val big" id="e-emi" aria-live="polite">₹43,391</span>
@@ -351,82 +351,88 @@
   </div>
 
   <!-- Smart Loan Affordability & Salary Match Card -->
-  <div class="card affordability-card" id="affordability-card">
-    <div class="afford-head">
-      <div class="afford-title">
-        <span class="afford-icon">🛡️</span>
-        <div>
-          <div style="font-weight:700;font-size:0.92rem;color:var(--text)">Loan Affordability &amp; Salary Match</div>
-          <div style="font-size:0.72rem;color:var(--text3)">Based on standard 35-40% banking DTI safety guidelines</div>
+  <div class="section-wrap">
+    <div class="card affordability-card" id="affordability-card">
+      <div class="afford-head">
+        <div class="afford-title">
+          <span class="afford-icon">🛡️</span>
+          <div>
+            <div style="font-weight:700;font-size:0.92rem;color:var(--text)">Loan Affordability &amp; Salary Match</div>
+            <div style="font-size:0.72rem;color:var(--text3)">Based on standard 35-40% banking DTI safety guidelines</div>
+          </div>
+        </div>
+        <span class="afford-badge badge-safe" id="afford-status-badge">Safe Debt Level</span>
+      </div>
+      <div class="afford-grid">
+        <div class="afford-box">
+          <div class="afford-box-lbl">Min. Monthly Salary</div>
+          <div class="afford-box-val" id="afford-min-salary">₹1,08,478</div>
+          <div class="afford-box-sub">At 40% maximum DTI limit</div>
+        </div>
+        <div class="afford-box">
+          <div class="afford-box-lbl">Recommended Salary</div>
+          <div class="afford-box-val" id="afford-rec-salary">₹1,44,637</div>
+          <div class="afford-box-sub">At comfortable 30% DTI</div>
         </div>
       </div>
-      <span class="afford-badge badge-safe" id="afford-status-badge">Safe Debt Level</span>
-    </div>
-    <div class="afford-grid">
-      <div class="afford-box">
-        <div class="afford-box-lbl">Min. Monthly Salary</div>
-        <div class="afford-box-val" id="afford-min-salary">₹1,08,478</div>
-        <div class="afford-box-sub">At 40% maximum DTI limit</div>
+      <div class="salary-checker">
+        <div class="salary-checker-head">
+          <label for="user-salary-inp" class="field-lbl">Test Your Monthly Take-Home Salary</label>
+          <span class="salary-dti-readout" id="user-dti-pct">EMI is 35% of income</span>
+        </div>
+        <div class="inp-wrap">
+          <span class="inp-pfx curr-pfx">₹</span>
+          <input class="inp" type="number" id="user-salary-inp" value="125000" min="100" step="1000" aria-label="Monthly Take-Home Salary" data-calc="afford">
+        </div>
+        <div class="dti-gauge-track"><div class="dti-gauge-fill" id="dti-gauge-bar" style="width:35%"></div></div>
       </div>
-      <div class="afford-box">
-        <div class="afford-box-lbl">Recommended Salary</div>
-        <div class="afford-box-val" id="afford-rec-salary">₹1,44,637</div>
-        <div class="afford-box-sub">At comfortable 30% DTI</div>
-      </div>
-    </div>
-    <div class="salary-checker">
-      <div class="salary-checker-head">
-        <label for="user-salary-inp" class="field-lbl">Test Your Monthly Take-Home Salary</label>
-        <span class="salary-dti-readout" id="user-dti-pct">EMI is 35% of income</span>
-      </div>
-      <div class="inp-wrap">
-        <span class="inp-pfx">₹</span>
-        <input class="inp" type="number" id="user-salary-inp" value="125000" min="10000" step="5000" aria-label="Monthly Take-Home Salary" data-calc="afford">
-      </div>
-      <div class="dti-gauge-track"><div class="dti-gauge-fill" id="dti-gauge-bar" style="width:35%"></div></div>
     </div>
   </div>
 
   <!-- What-If Scenarios Comparison Card -->
-  <div class="card whatif-card" id="whatif-card">
-    <div class="whatif-head">
-      <div class="whatif-title"><span>🔮 What-If Scenario Matrix</span></div>
-      <div class="whatif-sub">See how small rate or tenure changes can save you Lakhs in interest</div>
-    </div>
-    <div class="whatif-grid" id="whatif-grid">
-      <!-- Injected dynamically by JS in calculateEMI() -->
+  <div class="section-wrap">
+    <div class="card whatif-card" id="whatif-card">
+      <div class="whatif-head">
+        <div class="whatif-title"><span>🔮 What-If Scenario Matrix</span></div>
+        <div class="whatif-sub">See how small rate or tenure changes can save you interest</div>
+      </div>
+      <div class="whatif-grid" id="whatif-grid">
+        <!-- Injected dynamically by JS in calculateEMI() -->
+      </div>
     </div>
   </div>
 
   <!-- Home Loan Tax Benefit Card (Section 24b & 80C) -->
-  <div class="tax-card" id="home-tax-card">
-    <div class="tax-header">
-      <div class="tax-title">
-        <span>🏛️ Tax Benefit Estimator</span>
-        <span style="font-size:0.7rem;font-weight:500;color:var(--text3)">(Year 1)</span>
+  <div class="section-wrap" id="home-tax-wrap">
+    <div class="card tax-card" id="home-tax-card">
+      <div class="tax-header">
+        <div class="tax-title">
+          <span>🏛️ Tax Benefit Estimator</span>
+          <span style="font-size:0.7rem;font-weight:500;color:var(--text3)">(Year 1 · India)</span>
+        </div>
+        <div class="tax-slab-selector" role="radiogroup" aria-label="Tax Slabs">
+          <span style="font-size:0.72rem;color:var(--text3);margin-right:2px;display:flex;align-items:center">Slab:</span>
+          <button type="button" class="tax-slab-chip" data-action="set-tax-slab" data-val="10">10%</button>
+          <button type="button" class="tax-slab-chip" data-action="set-tax-slab" data-val="20">20%</button>
+          <button type="button" class="tax-slab-chip active" data-action="set-tax-slab" data-val="30">30%</button>
+        </div>
       </div>
-      <div class="tax-slab-selector" role="radiogroup" aria-label="Tax Slabs">
-        <span style="font-size:0.72rem;color:var(--text3);margin-right:2px;display:flex;align-items:center">Slab:</span>
-        <button type="button" class="tax-slab-chip" data-action="set-tax-slab" data-val="10">10%</button>
-        <button type="button" class="tax-slab-chip" data-action="set-tax-slab" data-val="20">20%</button>
-        <button type="button" class="tax-slab-chip active" data-action="set-tax-slab" data-val="30">30%</button>
+      <div class="tax-grid">
+        <div class="tax-box">
+          <div class="tax-lbl">Sec 24(b) Interest</div>
+          <div class="tax-val" id="tax-sec24-val">₹2,00,000</div>
+          <div class="tax-sub">Max cap ₹2 Lakh/yr</div>
+        </div>
+        <div class="tax-box">
+          <div class="tax-lbl">Sec 80C Principal</div>
+          <div class="tax-val" id="tax-sec80c-val">₹1,50,000</div>
+          <div class="tax-sub">Max cap ₹1.5 Lakh/yr</div>
+        </div>
       </div>
-    </div>
-    <div class="tax-grid">
-      <div class="tax-box">
-        <div class="tax-lbl">Sec 24(b) Interest</div>
-        <div class="tax-val" id="tax-sec24-val">₹2,00,000</div>
-        <div class="tax-sub">Max cap ₹2 Lakh/yr</div>
+      <div class="tax-savings-banner">
+        <div class="tax-savings-lbl">Estimated Annual Tax Saved</div>
+        <div class="tax-savings-val" id="tax-total-savings">₹1,09,200/yr</div>
       </div>
-      <div class="tax-box">
-        <div class="tax-lbl">Sec 80C Principal</div>
-        <div class="tax-val" id="tax-sec80c-val">₹1,50,000</div>
-        <div class="tax-sub">Max cap ₹1.5 Lakh/yr</div>
-      </div>
-    </div>
-    <div class="tax-savings-banner">
-      <div class="tax-savings-lbl">Estimated Annual Tax Saved</div>
-      <div class="tax-savings-val" id="tax-total-savings">₹1,09,200/yr</div>
     </div>
   </div>
 
@@ -468,8 +474,8 @@
       <div class="amort-head">
         <span class="amort-ttl">Repayment Schedule</span>
         <div class="toggle-pill" role="tablist" aria-label="Repayment Schedule View">
-          <button class="pill-btn active" data-action="set-emi-mode" data-val="yr">Yearly Breakdown</button>
-          <button class="pill-btn" data-action="set-emi-mode" data-val="mo">Monthly Details</button>
+          <button type="button" class="pill-btn active" role="tab" aria-selected="true" data-action="set-emi-mode" data-val="yr">Yearly Breakdown</button>
+          <button type="button" class="pill-btn" role="tab" aria-selected="false" data-action="set-emi-mode" data-val="mo">Monthly Details</button>
         </div>
       </div>
       <div class="tbl-scroll">
@@ -708,7 +714,7 @@
   </div>
 
   <!-- Sub-navigation for Loans: Compare vs Balance Transfer -->
-  <div style="max-width:1120px;margin:0 auto;padding:6px 16px 10px">
+  <div class="section-wrap" style="margin-bottom:4px;padding-top:6px">
     <div class="subnav-pills" role="tablist" aria-label="Loan Tools">
       <button class="chip active" role="tab" id="loans-subtab-btn-compare" aria-selected="true" aria-controls="loans-sub-compare" data-action="switch-loans-sub" data-val="compare">🏦 Compare Loans</button>
       <button class="chip" role="tab" id="loans-subtab-btn-refinance" aria-selected="false" aria-controls="loans-sub-refinance" data-action="switch-loans-sub" data-val="refinance">🔄 Balance Transfer &amp; Refinance</button>
@@ -718,7 +724,7 @@
 
   <!-- SUB: COMPARE LOANS -->
   <div id="loans-sub-compare">
-    <div style="max-width:1120px;margin:0 auto;padding:12px 16px">
+    <div class="section-wrap" style="padding-top:6px;margin-bottom:16px">
       <div class="card">
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:16px">
           <div class="field" style="margin:0">
@@ -780,7 +786,7 @@
     </div>
 
     <!-- Loan cards -->
-    <div style="max-width:1120px;margin:0 auto;padding:0 16px 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px" id="loan-cmp-cards"></div>
+    <div class="cmp-grid-loans" id="loan-cmp-cards"></div>
 
     <!-- Loan Comparison Table -->
     <div class="amort-sec">
@@ -1181,19 +1187,19 @@
           </div>
           <div class="tu-scenarios-grid">
             <!-- Scenario A: Consolidated Loan -->
-            <div class="tu-scenario-card active" id="tu-scen-a">
+            <div class="tu-scenario-card active" id="tu-scen-a" data-action="select-tu-scenario" data-val="a" role="button" tabindex="0">
               <div class="tu-scen-tag">Scenario A: Consolidated Loan</div>
               <div class="tu-scen-emi" id="tu-scen-a-emi">₹54,180<span style="font-size:.7rem">/mo</span></div>
               <div class="tu-scen-detail" id="tu-scen-a-detail">Single merged loan for 17 years. Whole interest: ₹62.45L.</div>
             </div>
             <!-- Scenario B: Separate Parallel Top-Up Loan -->
-            <div class="tu-scenario-card" id="tu-scen-b">
+            <div class="tu-scenario-card" id="tu-scen-b" data-action="select-tu-scenario" data-val="b" role="button" tabindex="0">
               <div class="tu-scen-tag">Scenario B: Separate Tranches</div>
               <div class="tu-scen-emi" id="tu-scen-b-emi">₹52,990<span style="font-size:.7rem">/mo</span></div>
               <div class="tu-scen-detail" id="tu-scen-b-detail">Keep original EMI (₹43.4K) + parallel top-up (₹9.6K). Whole interest: ₹61.80L.</div>
             </div>
             <!-- Scenario C: Keep Same EMI (Tenure Extension) -->
-            <div class="tu-scenario-card" id="tu-scen-c">
+            <div class="tu-scenario-card" id="tu-scen-c" data-action="select-tu-scenario" data-val="c" role="button" tabindex="0">
               <div class="tu-scen-tag">Scenario C: Keep Same EMI</div>
               <div class="tu-scen-emi" id="tu-scen-c-emi">₹43,391<span style="font-size:.7rem">/mo</span></div>
               <div class="tu-scen-detail" id="tu-scen-c-detail">Extend tenure to keep EMI unchanged.</div>
@@ -1248,7 +1254,7 @@
   </div>
 
   <!-- Sub-navigation for investments -->
-  <div style="max-width:1120px;margin:0 auto;padding:6px 16px 10px">
+  <div class="section-wrap" style="margin-bottom:4px;padding-top:6px">
     <div class="subnav-pills" role="tablist" aria-label="Investment Suite Instruments">
       <button class="chip active" role="tab" id="subtab-btn-compare" aria-selected="true" aria-controls="invest-sub-compare" data-action="switch-invest-sub" data-val="compare">📊 Compare All</button>
       <button class="chip" role="tab" id="subtab-btn-lumpsum" aria-selected="false" aria-controls="invest-sub-lumpsum" data-action="switch-invest-sub" data-val="lumpsum">💎 Lumpsum</button>
@@ -1259,7 +1265,7 @@
 
   <!-- SUB: COMPARE ALL -->
   <div id="invest-sub-compare" role="tabpanel" aria-labelledby="subtab-btn-compare">
-    <div style="max-width:1120px;margin:0 auto;padding:0 16px 14px">
+    <div class="section-wrap" style="margin-bottom:16px">
       <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:16px">
         <div class="field" style="margin:0">
           <label class="field-lbl" for="ca-i">Investment Corpus</label>
@@ -1406,7 +1412,7 @@
         <div class="field"><label class="field-lbl" for="ra-i">Monthly Deposit</label>
           <div class="inp-wrap"><span class="inp-pfx curr-pfx">₹</span><input class="inp" type="number" id="ra-i" value="5000" min="100" max="200000" aria-label="RD Monthly Deposit" data-sync="ra-s" data-min="100" data-max="200000" data-calc="rd"></div>
           <div class="amt-words-badge" id="ra-words" aria-live="polite"></div>
-          <div class="sl-wrap"><input type="range" id="ra-s" aria-label="RD monthly deposit slider" min="100" max="200000" step="500" value="5000" data-sync-input="ra-i" data-calc="rd"><div class="sl-lbl"><span>₹100</span><span>₹2L</span></div></div>
+          <div class="sl-wrap"><input type="range" id="ra-s" aria-label="RD monthly deposit slider" min="100" max="200000" step="100" value="5000" data-sync-input="ra-i" data-calc="rd"><div class="sl-lbl"><span>₹100</span><span>₹2L</span></div></div>
         </div>
         <div class="field"><label class="field-lbl" for="rr-i">Interest Rate (p.a)</label>
           <div class="inp-wrap"><input class="inp" type="number" id="rr-i" value="6.5" min="1" max="15" step="0.1" aria-label="RD Interest Rate" data-sync="rr-s" data-min="1" data-max="15" data-calc="rd"><span class="inp-sfx">%</span></div>
@@ -1481,8 +1487,8 @@
       <div class="field" style="margin-top:20px;margin-bottom:0">
         <label class="field-lbl avg-cmp-lbl" for="avg-cmp">CURRENT MARKET PRICE (CMP) - OPTIONAL</label>
         <div class="inp-wrap">
-          <span class="inp-pfx">₹</span>
-          <input class="inp avg-cmp-inp" type="number" id="avg-cmp" placeholder="Enter CMP for live P&L" aria-label="Current Market Price" data-calc="avg">
+          <span class="inp-pfx curr-pfx">₹</span>
+          <input class="inp avg-cmp-inp" type="number" id="avg-cmp" min="0" step="any" placeholder="Enter CMP for live P&L" aria-label="Current Market Price" data-calc="avg">
         </div>
       </div>
     </div>
@@ -1615,67 +1621,67 @@
     <!-- Export Options List -->
     <div class="export-options-list">
       <!-- 1. CSV Spreadsheet Option -->
-      <div class="export-opt-card" data-action="do-export-csv" role="button" tabindex="0">
-        <div class="export-opt-icon csv-icon">
+      <button type="button" class="export-opt-card" data-action="do-export-csv">
+        <span class="export-opt-icon csv-icon">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
-        </div>
-        <div class="export-opt-info">
-          <div class="export-opt-title">Download CSV (.csv)</div>
-          <div class="export-opt-desc">Full schedule with metadata for Excel, Sheets &amp; Numbers</div>
-        </div>
-        <button class="btn-opt-action" tabindex="-1">Download</button>
-      </div>
+        </span>
+        <span class="export-opt-info">
+          <span class="export-opt-title">Download CSV (.csv)</span>
+          <span class="export-opt-desc">Full schedule with metadata for Excel, Sheets &amp; Numbers</span>
+        </span>
+        <span class="btn-opt-action">Download</span>
+      </button>
 
       <!-- 2. Print / Save as PDF Option -->
-      <div class="export-opt-card" data-action="trigger-print" role="button" tabindex="0">
-        <div class="export-opt-icon pdf-icon">
+      <button type="button" class="export-opt-card" data-action="trigger-print">
+        <span class="export-opt-icon pdf-icon">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-        </div>
-        <div class="export-opt-info">
-          <div class="export-opt-title">Print / Save as PDF</div>
-          <div class="export-opt-desc">Clean, ad-free printable financial report with tables</div>
-        </div>
-        <button class="btn-opt-action" tabindex="-1">Print / PDF</button>
-      </div>
+        </span>
+        <span class="export-opt-info">
+          <span class="export-opt-title">Print / Save as PDF</span>
+          <span class="export-opt-desc">Clean, ad-free printable financial report with tables</span>
+        </span>
+        <span class="btn-opt-action">Print / PDF</span>
+      </button>
 
       <!-- 3. Copy Table Data (TSV for Excel) -->
-      <div class="export-opt-card" data-action="copy-table" role="button" tabindex="0">
-        <div class="export-opt-icon copy-icon">
+      <button type="button" class="export-opt-card" data-action="copy-table">
+        <span class="export-opt-icon copy-icon">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-        </div>
-        <div class="export-opt-info">
-          <div class="export-opt-title">Copy Table Data</div>
-          <div class="export-opt-desc">Instant clipboard copy — paste straight into Excel (Ctrl+V)</div>
-        </div>
-        <button class="btn-opt-action" tabindex="-1">Copy Table</button>
-      </div>
+        </span>
+        <span class="export-opt-info">
+          <span class="export-opt-title">Copy Table Data</span>
+          <span class="export-opt-desc">Instant clipboard copy — paste straight into Excel (Ctrl+V)</span>
+        </span>
+        <span class="btn-opt-action">Copy Table</span>
+      </button>
 
       <!-- 4. Copy Summary Text -->
-      <div class="export-opt-card" data-action="copy-summary" role="button" tabindex="0">
-        <div class="export-opt-icon share-icon">
+      <button type="button" class="export-opt-card" data-action="copy-summary">
+        <span class="export-opt-icon share-icon">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-        </div>
-        <div class="export-opt-info">
-          <div class="export-opt-title">Copy Text Summary</div>
-          <div class="export-opt-desc">Share formatted calculation breakdown on WhatsApp/Email</div>
-        </div>
-        <button class="btn-opt-action" tabindex="-1">Copy Text</button>
-      </div>
+        </span>
+        <span class="export-opt-info">
+          <span class="export-opt-title">Copy Text Summary</span>
+          <span class="export-opt-desc">Share formatted calculation breakdown on WhatsApp/Email</span>
+        </span>
+        <span class="btn-opt-action">Copy Text</span>
+      </button>
 
       <!-- 5. Share as HD Image Card -->
-      <div class="export-opt-card" data-action="share-image" data-val="current" role="button" tabindex="0">
-        <div class="export-opt-icon" style="background:var(--green-lt);color:var(--green)">
+      <button type="button" class="export-opt-card" data-action="share-image" data-val="current">
+        <span class="export-opt-icon" style="background:var(--green-lt);color:var(--green)">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-        </div>
-        <div class="export-opt-info">
-          <div class="export-opt-title">Share HD Image Card (.png)</div>
-          <div class="export-opt-desc">Save or share high-resolution financial card on WhatsApp/Socials</div>
-        </div>
-        <button class="btn-opt-action" tabindex="-1">Save Image</button>
-      </div>
+        </span>
+        <span class="export-opt-info">
+          <span class="export-opt-title">Share HD Image Card (.png)</span>
+          <span class="export-opt-desc">Save or share high-resolution financial card on WhatsApp/Socials</span>
+        </span>
+        <span class="btn-opt-action">Save Image</span>
+      </button>
     </div>
 
-    <button class="btn-primary" style="margin-top:16px;background:var(--card);color:var(--text);border:1.5px solid var(--border)" data-action="close-export-modal">Done</button>
+    <button class="btn-secondary" data-action="close-export-modal">Done</button>
   </div>
 </div>
 

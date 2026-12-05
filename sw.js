@@ -1,5 +1,5 @@
 // Bump CACHE_NAME whenever app.js, index.html, or styles.css are modified to ensure clients receive updates
-const CACHE_NAME = 'emi-calc-v16';
+const CACHE_NAME = 'emi-calc-v17';
 const ASSETS = [
   './',
   './index.html',
@@ -52,7 +52,7 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => {
           // If offline, return cached page
-          return caches.match('./index.html') || caches.match('./');
+          return caches.match('./index.html').then((res) => res || caches.match('./'));
         })
     );
     return;
