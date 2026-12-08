@@ -241,9 +241,13 @@ function updateCurrencyUI() {
     if (amountActions.has(btn.dataset.action)) {
       const v = parseFloat(btn.dataset.val);
       if (!isNaN(v)) {
+        const formatted = fmtShort(v);
         btn.textContent = btn.classList.contains('sl-milestone-btn')
-          ? fmtShort(v).replace(/^(AED |₹|\$|€|£)/, '')
-          : fmtShort(v);
+          ? formatted.replace(/^(AED |₹|\$|€|£)/, '')
+          : formatted;
+        if (btn.hasAttribute('aria-label')) {
+          btn.setAttribute('aria-label', `Set amount to ${formatted}`);
+        }
       }
     }
   });
@@ -815,6 +819,9 @@ function drawAmortizationChart(yearlyData, activeIndex = null) {
   const count = yearlyData.length;
   const barWidth = Math.max(4, Math.min(26, (chartW / count) * 0.65));
   const step = chartW / count;
+  const maxTicks = Math.max(4, Math.floor(chartW / 38));
+  const tickStep = Math.max(1, Math.ceil(count / maxTicks));
+  let lastLabelX = -Infinity;
 
   yearlyData.forEach((d, i) => {
     const x = padding.left + i * step + (step - barWidth) / 2;
@@ -842,11 +849,15 @@ function drawAmortizationChart(yearlyData, activeIndex = null) {
     ctx.fillStyle = iGrad;
     drawRoundedTopRect(ctx, x, yBase - pHeight - iHeight, barWidth, iHeight, 4);
 
-    // Year Label
-    if (count <= 12 || (i % Math.ceil(count / 10) === 0) || i === count - 1) {
+    // Year Label (prevent adjacent collision near final year)
+    const labelX = x + barWidth / 2;
+    const isLast = i === count - 1;
+    const nextIsLastAndClose = !isLast && (count - 1 - i) * step < 30;
+    if ((i % tickStep === 0 && !nextIsLastAndClose && (labelX - lastLabelX) >= 28) || (isLast && (labelX - lastLabelX) >= 24)) {
       ctx.fillStyle = textColor;
       ctx.textAlign = 'center';
-      ctx.fillText('Y' + d.year, x + barWidth / 2, yBase + 16);
+      ctx.fillText('Y' + d.year, labelX, yBase + 16);
+      lastLabelX = labelX;
     }
   });
 
@@ -950,6 +961,9 @@ function drawSipChart(sipData, activeIndex = null) {
   const count = sipData.length;
   const barWidth = Math.max(4, Math.min(26, (chartW / count) * 0.65));
   const step = chartW / count;
+  const maxTicks = Math.max(4, Math.floor(chartW / 38));
+  const tickStep = Math.max(1, Math.ceil(count / maxTicks));
+  let lastLabelX = -Infinity;
 
   sipData.forEach((d, i) => {
     const x = padding.left + i * step + (step - barWidth) / 2;
@@ -977,10 +991,14 @@ function drawSipChart(sipData, activeIndex = null) {
     ctx.fillStyle = iGrad;
     drawRoundedTopRect(ctx, x, yBase - invHeight - gainHeight, barWidth, gainHeight, 4);
 
-    if (count <= 12 || (i % Math.ceil(count / 10) === 0) || i === count - 1) {
+    const labelX = x + barWidth / 2;
+    const isLast = i === count - 1;
+    const nextIsLastAndClose = !isLast && (count - 1 - i) * step < 30;
+    if ((i % tickStep === 0 && !nextIsLastAndClose && (labelX - lastLabelX) >= 28) || (isLast && (labelX - lastLabelX) >= 24)) {
       ctx.fillStyle = textColor;
       ctx.textAlign = 'center';
-      ctx.fillText('Y' + d.year, x + barWidth / 2, yBase + 16);
+      ctx.fillText('Y' + d.year, labelX, yBase + 16);
+      lastLabelX = labelX;
     }
   });
 
@@ -2934,7 +2952,7 @@ function calcAvg() {
       : '<span style="color:var(--text3);font-size:.85rem;font-weight:600">—</span>'}</td>
   </tr>`;
 
-  totalTag.textContent = `${rows.length} buys • ${totalQty.toLocaleString(loc, { maximumFractionDigits: 4 })} ${lbl.unit}`;
+  totalTag.textContent = `${rows.length} ${rows.length === 1 ? 'buy' : 'buys'} • ${totalQty.toLocaleString(loc, { maximumFractionDigits: 4 })} ${lbl.unit}`;
   savePreferences();
 }
 
@@ -3853,7 +3871,6 @@ initAllSliders();
 initFloatingPill();
 initSwipeGestures();
 initChartScrubbing();
-triggerSkeletonShimmer();
 
 // Re-run fills and charts whenever window resizes
 window.addEventListener('resize', () => {
@@ -3934,7 +3951,7 @@ function forceCheckUpdate() {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     // Cache bust query string ensures Safari always fetches updated sw script
-    navigator.serviceWorker.register('./sw.js?v=17', { scope: './' })
+    navigator.serviceWorker.register('./sw.js?v=18', { scope: './' })
       .then(reg => {
         // Check for updates on startup
         reg.update();
@@ -4369,6 +4386,13 @@ function initAppEventListeners() {
   });
   // Global click delegation
   document.addEventListener('click', (e) => {
+    const currMenu = document.getElementById('currency-menu');
+    if (currMenu && currMenu.classList.contains('show') && !e.target.closest('#currency-toggle-btn') && !e.target.closest('#currency-menu')) {
+      currMenu.classList.remove('show');
+      const toggleBtn = document.getElementById('currency-toggle-btn');
+      if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+    }
+
     const actionEl = e.target.closest('[data-action]');
     if (actionEl) {
       const action = actionEl.dataset.action;
@@ -4382,14 +4406,6 @@ function initAppEventListeners() {
     if (e.target.classList.contains('modal-overlay')) {
       if (e.target.id === 'exportModal' || e.target.id === 'export-modal') closeExportModal();
       if (e.target.id === 'installModal' || e.target.id === 'installGuideModal') closeInstallGuide();
-    }
-
-    // Close currency menu when clicking outside
-    const currMenu = document.getElementById('currency-menu');
-    if (currMenu && !e.target.closest('#currency-toggle-btn') && !e.target.closest('#currency-menu')) {
-      currMenu.classList.remove('show');
-      const toggleBtn = document.getElementById('currency-toggle-btn');
-      if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
     }
   });
 

@@ -499,7 +499,7 @@
 <!-- ══════════════ TAB 2: SIP CALCULATOR ══════════════ -->
 <main class="calc-panel" id="tab-sip" role="tabpanel" aria-labelledby="tab-nav-sip">
   <div class="page-head">
-    <div class="page-title"><span>SIP Growth Calculator</span></div>
+    <div class="page-title"><h1>SIP Growth Calculator</h1></div>
     <div class="amort-actions">
       <button class="btn-sm" data-action="open-export-modal" data-val="sip" aria-label="Export SIP CSV">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -700,7 +700,7 @@
 <!-- ══════════════ TAB 3: LOAN COMPARISON ══════════════ -->
 <main class="calc-panel" id="tab-compare-loan" role="tabpanel" aria-labelledby="tab-nav-loans">
   <div class="page-head">
-    <div class="page-title"><span>Compare Home, Car &amp; Personal Loans</span></div>
+    <div class="page-title"><h1>Compare Home, Car &amp; Personal Loans</h1></div>
     <div class="amort-actions">
       <button class="btn-sm" data-action="open-export-modal" data-val="compare-loan" aria-label="Export Loan Comparison CSV">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -1095,8 +1095,8 @@
           </div>
           <div class="amt-words-badge" id="tu-amt-words" aria-live="polite"></div>
           <div class="sl-wrap">
-            <input type="range" id="tu-amt-s" aria-label="Top-Up amount slider" min="1000" max="20000000" step="1000" value="1000000" data-sync-input="tu-amt-i" data-calc="topup">
-            <div class="sl-lbl"><span>₹1K</span><span>₹2 Crore</span></div>
+            <input type="range" id="tu-amt-s" aria-label="Top-Up amount slider" min="1000" max="50000000" step="1000" value="1000000" data-sync-input="tu-amt-i" data-calc="topup">
+            <div class="sl-lbl"><span>₹1K</span><span>₹5 Crore</span></div>
           </div>
         </div>
 
@@ -1240,7 +1240,7 @@
 <!-- ══════════════ TAB 4: INVESTMENT SUITE (FD, RD, LUMPSUM, ALL) ══════════════ -->
 <main class="calc-panel" id="tab-investments" role="tabpanel" aria-labelledby="tab-nav-invest">
   <div class="page-head">
-    <div class="page-title"><span>Investment Suite</span></div>
+    <div class="page-title"><h1>Investment Suite</h1></div>
     <div class="amort-actions">
       <button class="btn-sm" data-action="open-export-modal" data-val="investments" aria-label="Export Investments CSV">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -1275,7 +1275,7 @@
           </div>
           <div class="amt-words-badge" id="ca-words" aria-live="polite"></div>
           <div class="sl-wrap">
-            <input type="range" id="ca-s" aria-label="Investment corpus slider" min="1000" max="10000000" step="5000" value="100000" data-sync-input="ca-i" data-calc="cmp">
+            <input type="range" id="ca-s" aria-label="Investment corpus slider" min="1000" max="10000000" step="1000" value="100000" data-sync-input="ca-i" data-calc="cmp">
             <div class="sl-lbl"><span>₹1K</span><span>₹1 Crore</span></div>
           </div>
         </div>
@@ -1314,7 +1314,7 @@
           <label class="field-lbl" for="la-i">Total One-Time Investment</label>
           <div class="inp-wrap"><span class="inp-pfx curr-pfx">₹</span><input class="inp" type="number" id="la-i" value="500000" min="1000" max="10000000" aria-label="Total One-Time Investment" data-sync="la-s" data-min="1000" data-max="10000000" data-calc="lumpsum"></div>
           <div class="amt-words-badge" id="la-words" aria-live="polite"></div>
-          <div class="sl-wrap"><input type="range" id="la-s" aria-label="Lumpsum investment slider" min="1000" max="10000000" step="5000" value="500000" data-sync-input="la-i" data-calc="lumpsum"><div class="sl-lbl"><span>₹1K</span><span>₹1Cr</span></div></div>
+          <div class="sl-wrap"><input type="range" id="la-s" aria-label="Lumpsum investment slider" min="1000" max="10000000" step="1000" value="500000" data-sync-input="la-i" data-calc="lumpsum"><div class="sl-lbl"><span>₹1K</span><span>₹1Cr</span></div></div>
         </div>
         <div class="field">
           <label class="field-lbl" for="lr-i">Expected Annual Return</label>
@@ -1363,7 +1363,7 @@
         <div class="field"><label class="field-lbl" for="fp-i">Deposit Amount</label>
           <div class="inp-wrap"><span class="inp-pfx curr-pfx">₹</span><input class="inp" type="number" id="fp-i" value="100000" min="1000" max="5000000" aria-label="FD Deposit Amount" data-sync="fp-s" data-min="1000" data-max="5000000" data-calc="fd"></div>
           <div class="amt-words-badge" id="fp-words" aria-live="polite"></div>
-          <div class="sl-wrap"><input type="range" id="fp-s" aria-label="FD deposit amount slider" min="1000" max="5000000" step="5000" value="100000" data-sync-input="fp-i" data-calc="fd"><div class="sl-lbl"><span>₹1K</span><span>₹50L</span></div></div>
+          <div class="sl-wrap"><input type="range" id="fp-s" aria-label="FD deposit amount slider" min="1000" max="5000000" step="1000" value="100000" data-sync-input="fp-i" data-calc="fd"><div class="sl-lbl"><span>₹1K</span><span>₹50L</span></div></div>
         </div>
         <div class="field"><label class="field-lbl" for="fr-i">Interest Rate (p.a)</label>
           <div class="inp-wrap"><input class="inp" type="number" id="fr-i" value="7" min="1" max="15" step="0.1" aria-label="FD Interest Rate" data-sync="fr-s" data-min="1" data-max="15" data-calc="fd"><span class="inp-sfx">%</span></div>
@@ -1450,7 +1450,7 @@
 <!-- ══════════════ TAB 5: STOCK AVERAGE ══════════════ -->
 <main class="calc-panel" id="tab-avg" role="tabpanel" aria-labelledby="tab-nav-avg">
   <div class="page-head">
-    <div class="page-title"><span>Stock &amp; Crypto Average Calculator</span></div>
+    <div class="page-title"><h1>Stock &amp; Crypto Average Calculator</h1></div>
     <div class="amort-actions">
       <button class="btn-sm" data-action="open-export-modal" data-val="avg" aria-label="Export Stock Average CSV">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
